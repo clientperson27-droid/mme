@@ -1,9 +1,9 @@
 /* Supabase (login, baca data per tim, audio) + sinkron antrean keluar lewat Apps Script. */
-import { CFG, DEMO, Sesi } from './sesi.js';
+import { CFG, DEMO, Sesi, emailLogin } from './sesi.js';
 import { DB, TABEL } from './db.js';
 import { Berkas } from './berkas.js';
 import { gas, setPenyediaToken } from './api.js';
-import { bus, debounce } from './util.js';
+import { bus, debounce, lokal } from './util.js';
 
 let sb = null;
 export const Cloud = {
@@ -22,6 +22,33 @@ export const Cloud = {
   async masukGoogle() {
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
     if (error) throw error;
+  },
+  /** Login username (atau email) + kata sandi. */
+  async masukSandi(user, sandi) {
+    const { error } = await sb.auth.signInWithPassword({ email: emailLogin(user), password: sandi });
+    if (!error) return;
+    const t = (error.code || '') + ' ' + (error.message || '');
+    if (/invalid_credentials|invalid login/i.test(t)) throw new Error('Username atau kata sandi salah.');
+    if (/rate|too many|429/i.test(t + error.status)) throw new Error('Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.');
+    if (/fetch|network/i.test(t)) throw new Error('Tidak bisa terhubung. Periksa internet Anda.');
+    throw new Error(error.message || 'Gagal masuk.');
+  },
+  /** Ganti sandi sendiri: sandi lama diperiksa dulu. */
+  async gantiSandi(lama, baru) {
+    const s = await this.sesi(); if (!s) throw new Error('Sesi berakhir. Silakan masuk lagi.');
+    const a = await sb.auth.signInWithPassword({ email: s.user.email, password: lama });
+    if (a.error) throw new Error(/invalid/i.test(a.error.message) ? 'Sandi lama salah.' : a.error.message);
+    const { error } = await sb.auth.updateUser({ password: baru });
+    if (error) throw new Error(/same|different/i.test(error.message) ? 'Sandi baru harus berbeda dari sandi lama.' : error.message);
+  },
+  /** Apakah login Google diaktifkan di Supabase (Authentication → Providers). Disimpan 6 jam di perangkat. */
+  googleTersimpan() { const x = lokal.get('mme-auth-set', null); return !!(x && x.g); },
+  async googleAktif() {
+    try {
+      const r = await fetch(CFG.url + '/auth/v1/settings', { headers: { apikey: CFG.anon } });
+      const j = await r.json(), g = !!(j.external && j.external.google);
+      lokal.set('mme-auth-set', { g, t: Date.now() }); return g;
+    } catch (e) { return this.googleTersimpan(); }
   },
   async keluar() { try { await sb.auth.signOut(); } catch (e) { } },
   onAuth(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) => fn(ev, s)); },

@@ -1,5 +1,6 @@
 /* MME — Mulyana Music Editing · titik masuk aplikasi
    Created by RM Digital Studio */
+import { tampilPembuka } from './core/gitar.js';
 import { pasangIkon, ic } from './core/ikon.js';
 import { DB } from './core/db.js';
 import { Berkas } from './core/berkas.js';
@@ -88,6 +89,8 @@ async function isiDemo() {
 /* ---------- Boot ---------- */
 async function boot() {
   pasangIkon();
+  // Layar pembuka gitar: sekali per sesi, hanya bila langsung masuk aplikasi (halaman masuk punya animasinya sendiri)
+  try { if (!sessionStorage.getItem('mme-pembuka') && (DEMO || localStorage.getItem('mme-auth'))) { sessionStorage.setItem('mme-pembuka', '1'); tampilPembuka(); } } catch (e) { }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(reg => {
     reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) bus.emit('pembaruan', w); }); });
   }).catch(() => { });

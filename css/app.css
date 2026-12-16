@@ -253,6 +253,68 @@ button.item{width:100%;border:0;background:none;text-align:left;cursor:pointer;f
 .btn-google{background:#fff;color:#1f1f1f;border-color:#fff;font-family:var(--f-b);font-weight:600;font-size:15px}
 .btn-google:hover{background:#eef0f3}
 
+/* ---------- Layar masuk + pembuka: gitar garis ----------
+   Arah: panggung gelap, garis presisi ala DAW, satu aksen hijau "play". Motif: 6 senar → gelombang audio.
+   Satu sorot cahaya di belakang gitar (suasana panggung), selebihnya warna solid. */
+.masuk-v2{position:fixed;inset:0;z-index:50;overflow:auto;background:var(--stage);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,420px);grid-template-rows:minmax(0,1fr) auto;column-gap:clamp(24px,6vw,96px);padding:clamp(16px,3vw,40px) clamp(16px,5vw,72px) 0;align-items:center}
+.masuk-seni{position:relative;height:min(86dvh,840px);min-height:420px;display:flex;align-items:center;justify-content:center}
+.masuk-seni::before{content:'';position:absolute;inset:4% 8%;background:radial-gradient(closest-side,rgba(61,220,132,.09),rgba(61,220,132,.03) 55%,transparent 75%);pointer-events:none}
+.masuk-seni .gitar{position:relative}
+.masuk-seni .gitar.tegak{height:100%;width:auto;max-width:100%}
+.masuk-seni .gitar.datar{display:none}
+.masuk-panel{display:grid;gap:26px;width:100%;max-width:420px}
+.masuk-panel>*{animation:mme-muncul .45s cubic-bezier(.2,.8,.2,1) both}
+.masuk-panel>*:nth-child(2){animation-delay:.12s}
+.masuk-merek{font:700 clamp(64px,8vw,104px)/.86 var(--f-h);letter-spacing:.07em;margin:0;color:var(--ink)}
+.masuk-kepala .gel{display:block;width:min(240px,64%);height:34px;margin:14px 0 12px}
+.masuk-sub{margin:0;color:var(--mut);font-size:16px}
+.masuk-form{gap:16px}
+.masuk-form .in{background:var(--bg);font-size:16px;min-height:48px}
+.masuk-tombol{min-height:50px;font-size:17px;width:100%}
+.sandi{position:relative;display:block}.sandi .in{padding-right:52px}
+.sandi .btn{position:absolute;right:2px;top:50%;transform:translateY(-50%);min-height:44px}
+.masuk-bantu{margin:-4px 0 0}
+.atau{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:13px;margin:2px 0 12px}
+.atau::before,.atau::after{content:'';flex:1;height:1px;background:var(--line-soft)}
+.masuk-google .btn{width:100%}
+.masuk-v2 .kredit{grid-column:1/-1;border:0;padding:20px 0 22px}
+@media (max-width:860px){
+  .masuk-v2{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;padding:14px 18px 0;align-items:start}
+  .masuk-seni{height:auto;min-height:0;margin:6px -6px 4px}
+  .masuk-seni::before{inset:-10% 0}
+  .masuk-seni .gitar.tegak{display:none}
+  .masuk-seni .gitar.datar{display:block;width:min(620px,100%);height:auto}
+  .masuk-panel{justify-self:center;gap:20px}
+  .masuk-merek{font-size:60px}
+  .masuk-kepala .gel{height:28px;margin:10px 0 8px}
+}
+.gitar .gl{fill:none;stroke:var(--mut);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:mme-gambar .9s cubic-bezier(.65,0,.25,1) var(--d,0ms) forwards}
+.gitar .tepi{stroke:var(--ink);stroke-width:2.8;animation-duration:1.2s}
+.gitar .tipis{stroke-width:1.3;opacity:.65}
+.gitar .fret{stroke-width:1.6;opacity:.8;animation-duration:.22s}
+.gitar .senar{stroke:var(--ink);stroke-width:1.4;animation:mme-gambar .42s ease-out var(--d) forwards,mme-petik .75s ease-out calc(var(--d) + 430ms)}
+.gitar .inlay{fill:var(--mut);opacity:0;animation:mme-muncul-titik .3s ease-out var(--d) forwards}
+.gel rect{fill:var(--play);transform-box:fill-box;transform-origin:center;transform:scaleY(0);animation:mme-naik .5s cubic-bezier(.2,.8,.2,1) var(--d,0ms) forwards}
+@keyframes mme-gambar{to{stroke-dashoffset:0}}
+@keyframes mme-petik{0%{transform:translateX(0)}12%{transform:translateX(2px);stroke:var(--play)}28%{transform:translateX(-1.6px)}44%{transform:translateX(1.1px)}60%{transform:translateX(-.7px)}78%{transform:translateX(.35px)}100%{transform:translateX(0);stroke:var(--ink)}}
+@keyframes mme-naik{to{transform:scaleY(1)}}
+@keyframes mme-muncul{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes mme-muncul-titik{to{opacity:.8}}
+.pembuka{position:fixed;inset:0;z-index:2000;background:var(--stage);display:flex;align-items:center;justify-content:center;padding:24px;transition:opacity .28s ease}
+.pembuka.keluar{opacity:0;pointer-events:none}
+.pembuka-isi{width:min(620px,100%);display:grid;justify-items:center;gap:6px;text-align:center}
+.pembuka .gitar{width:100%;height:auto}
+.pembuka-merek{display:flex;align-items:center;gap:14px;margin-top:8px;animation:mme-muncul .4s ease-out 1.05s both}
+.pembuka-merek b{font:700 54px/1 var(--f-h);letter-spacing:.08em;color:var(--ink)}
+.pembuka-merek .gel{width:150px;height:30px}
+.pembuka p{margin:0;color:var(--mut);font-size:15px;animation:mme-muncul .4s ease-out 1.2s both}
+.pembuka-lewati{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));min-height:44px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line-soft);background:transparent;color:var(--mut);font:600 14px/1 var(--f-b);cursor:pointer}
+.pembuka-lewati:hover{color:var(--ink);border-color:var(--line)}
+@media (prefers-reduced-motion:reduce){
+  .gitar .gl{animation:none;stroke-dashoffset:0}.gitar .inlay{animation:none;opacity:.8}
+  .gel rect{animation:none;transform:none}.masuk-panel>*,.pembuka-merek,.pembuka p{animation:none}
+}
+
 /* ---------- Drop zone ---------- */
 .jatuh{border:2px dashed var(--line);border-radius:12px;padding:30px 16px;text-align:center;display:grid;gap:10px;justify-items:center;background:var(--stage);transition:border-color .12s,background-color .12s}
 .jatuh.aktif{border-color:var(--play);background:var(--play-tint)}

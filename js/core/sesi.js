@@ -4,10 +4,16 @@ import { sesiData } from './db.js';
 
 const c = window.APP_CONFIG || {};
 const bersih = v => (/GANTI|XXXX/i.test(String(v || '')) ? '' : String(v || '').trim());
-export const CFG = { url: bersih(c.SUPABASE_URL).replace(/\/+$/, ''), anon: bersih(c.SUPABASE_ANON_KEY), gas: bersih(c.GAS_URL) };
+export const CFG = { url: bersih(c.SUPABASE_URL).replace(/\/+$/, ''), anon: bersih(c.SUPABASE_ANON_KEY), gas: bersih(c.GAS_URL),
+  akunDomain: (bersih(c.AKUN_DOMAIN) || 'mme.invalid').replace(/^@/, '').toLowerCase() };
+/** Username dipetakan ke email internal <username>@<AKUN_DOMAIN> (harus sama dengan Script Property AKUN_DOMAIN). */
+export const emailLogin = v => { v = String(v || '').trim().toLowerCase().replace(/^@/, ''); return v.includes('@') ? v : v + '@' + CFG.akunDomain; };
+export const usernameDari = email => { const d = '@' + CFG.akunDomain; email = String(email || '').toLowerCase(); return email.endsWith(d) ? email.slice(0, -d.length) : ''; };
+/** Nama akun untuk ditampilkan: username untuk akun sandi, email untuk akun Google. */
+export const namaAkun = email => usernameDari(email) || String(email || '');
 /** Mode Demo: tanpa Supabase. Semua data hanya di perangkat ini. */
 export const DEMO = !CFG.url || !CFG.anon;
-export const VERSI = '1.0.0';
+export const VERSI = '1.0.1';
 
 const LABEL = { admin: 'Admin tim', md: 'MD / Worship leader', operator: 'Operator', anggota: 'Anggota' };
 export const labelPeran = p => LABEL[p] || 'Anggota';

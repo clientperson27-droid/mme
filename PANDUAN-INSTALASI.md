@@ -1,4 +1,4 @@
-# Panduan Instalasi MME (Mulyana Music Editing) · Rilis 1 · v1.0.0
+# Panduan Instalasi MME (Mulyana Music Editing) · Rilis 1 · v1.0.1
 
 MME adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -10,10 +10,10 @@ Panduan ini untuk orang awam. Kerjakan dari atas ke bawah di **laptop/komputer**
 
 | Yang disiapkan | Keterangan |
 |---|---|
-| Akun Google | Menjadi pemilik backend Apps Script dan login Admin pertama |
+| Akun Google | Menjadi pemilik backend Apps Script (login aplikasi memakai username + sandi) |
 | Akun [Supabase](https://supabase.com) | Database, login, penyimpanan audio, dan sinkron live (paket gratis cukup untuk uji coba) |
 | Akun [GitHub](https://github.com) | Tempat menaruh tampilan aplikasi (GitHub Pages, gratis) |
-| Berkas dari Claude | `SETUP_SUPABASE.sql`, `Kode.gs`, `Supabase.gs`, `Sync.gs`, `AI.gs`, `appsscript.json`, dan `mme-v1.0.0.zip` |
+| Berkas dari Claude | `SETUP_SUPABASE.sql`, `Kode.gs`, `Supabase.gs`, `Sync.gs`, `AI.gs`, `appsscript.json`, dan `mme-v1.0.1.zip` |
 
 **Gambaran cara kerjanya**
 
@@ -78,7 +78,8 @@ Menu **Project Settings** (ikon roda gigi):
 |---|---|---|
 | `SUPABASE_URL` | Project URL dari 1.3 | Ya |
 | `SUPABASE_SERVICE_KEY` | service_role / secret key dari 1.3 | Ya |
-| `ADMIN_EMAIL` | Email Google Anda (Admin pertama) | Ya |
+| `ADMIN_USERNAME` | Username login Admin pertama | Tidak (bawaan `admin`) |
+| `ADMIN_EMAIL` | Email Google Anda, bila Admin juga ingin bisa masuk dengan Google | Tidak |
 | `NAMA_TIM` | Nama tim, mis. `Tim Worship GKI` | Tidak (bawaan "Tim Musik") |
 | `APP_URL` | Alamat situs (diisi setelah Tahap 3) | Tidak |
 
@@ -87,13 +88,18 @@ Klik **Simpan properti skrip**.
 ### 2.3 Jalankan setup sekali
 1. Buka `Kode.gs`, pilih fungsi **setupAppEnvironment** di toolbar → **▷ Jalankan**.
 2. **Tinjau izin** → pilih akun → **Lanjutan** → **Buka MME Backend (tidak aman)** → **Izinkan**. Peringatan ini wajar untuk skrip buatan sendiri. Izin yang diminta hanya: menghubungi layanan luar (Supabase/AI) dan memasang pemicu per jam.
-3. Log eksekusi harus menampilkan daftar tabel ✅ dan **"Tim pertama … dibuat. Admin: email-anda"**.
+3. Log eksekusi menampilkan daftar tabel ✅, tim pertama, dan kotak **🔐 AKUN LOGIN ADMIN** berisi username (`admin`) dan kata sandi acak. **Catat sandi itu sekarang**: hanya tampil sekali.
 
-Fungsi ini aman dijalankan ulang: tim dan penyedia AI yang sudah ada tidak ditimpa. Fungsi `cekKoneksiSupabase` bisa dijalankan kapan saja untuk mengecek koneksi.
+Fungsi ini aman dijalankan ulang: tim, akun Admin, dan penyedia AI yang sudah ada tidak ditimpa (sandi Admin tidak berubah). Lupa sandi Admin? Jalankan fungsi `resetSandiAdmin`; sandi baru muncul di log. Fungsi `cekScriptProperties` memeriksa ketiga properti tanpa menampilkan kunci rahasia.
+
+### 2.3b Matikan pendaftaran bebas di Supabase
+Supabase → **Authentication** → **Sign In / Providers**:
+- **Email** tetap **Enabled** (dipakai untuk login username + sandi).
+- Matikan **Allow new users to sign up** → **Save**. Akun hanya bisa dibuat Admin dari menu **Tim**.
 
 ### 2.4 Terbitkan sebagai Aplikasi Web
 1. **Deploy** → **Deployment baru** → roda gigi → **Aplikasi web**.
-2. Deskripsi `v1.0.0` · Jalankan sebagai **Saya** · Yang memiliki akses **Siapa saja** → **Deploy**.
+2. Deskripsi `v1.0.1` · Jalankan sebagai **Saya** · Yang memiliki akses **Siapa saja** → **Deploy**.
 3. Salin **URL Aplikasi web** (berakhiran `/exec`).
 4. Tes: buka `URL/exec?ping=1` di browser. Berhasil bila tampil teks diawali `{"ok":true`.
 
@@ -104,7 +110,7 @@ Fungsi ini aman dijalankan ulang: tim dan penyedia AI yang sudah ada tidak ditim
 ## Tahap 3 — Frontend di GitHub Pages
 
 ### 3.1 Ekstrak & isi config
-1. Ekstrak `mme-v1.0.0.zip`. Folder hasil ekstrak **`mme-v1.0.0`** adalah folder proyek: di dalamnya langsung ada `index.html`, `css`, `js`, `img`, `fonts`, `audio`.
+1. Ekstrak `mme-v1.0.1.zip`. Folder hasil ekstrak **`mme-v1.0.1`** adalah folder proyek: di dalamnya langsung ada `index.html`, `css`, `js`, `img`, `fonts`, `audio`.
 2. Buka `js/config.js` dengan Notepad, isi tiga nilai lalu simpan:
 
 ```js
@@ -119,7 +125,7 @@ window.APP_CONFIG = {
 
 ### 3.2 Kirim ke GitHub (lewat terminal, bukan "Upload files")
 1. Buat repository baru di [github.com/new](https://github.com/new): nama `mme`, **Public**, jangan centang README → **Create repository**.
-2. Buka folder **`mme-v1.0.0`** di File Explorer, klik kolom alamat, ketik `powershell`, Enter.
+2. Buka folder **`mme-v1.0.1`** di File Explorer, klik kolom alamat, ketik `powershell`, Enter.
 3. Pastikan perintah `dir` menampilkan `index.html` di daftar. **Bila yang terlihat folder lain, jangan lanjut** — masuk dulu ke folder yang berisi `index.html`.
 4. Jalankan satu per satu:
 
@@ -128,7 +134,7 @@ git config --global user.name "Nama Anda"
 git config --global user.email "email@akun-github.com"
 git init
 git add .
-git commit -m "MME v1.0.0"
+git commit -m "MME v1.0.1"
 git branch -M main
 git remote add origin https://github.com/USERNAME/mme.git
 git push -u origin main
@@ -143,7 +149,9 @@ Isi alamat ini ke Script Properties `APP_URL` (opsional, dipakai sebagai identit
 
 ---
 
-## Tahap 4 — Login Google (lewat Supabase Auth)
+## Tahap 4 — Login Google (opsional)
+
+Lewati tahap ini bila semua anggota cukup masuk dengan **username + sandi**. Bila diaktifkan, tombol **Masuk dengan Google** otomatis muncul di bawah form masuk, dan Admin bisa memilih "Akun Google" saat menambah anggota.
 
 ### 4.1 Google Cloud: OAuth Client
 1. [Buat proyek Google Cloud](https://console.cloud.google.com/projectcreate) bernama `MME`.
@@ -165,8 +173,8 @@ Isi alamat ini ke Script Properties `APP_URL` (opsional, dipakai sebagai identit
 
 ## Tahap 5 — Masuk pertama & setelan awal (Admin)
 
-1. Buka `https://USERNAME.github.io/mme/` → **Masuk dengan Google** memakai email `ADMIN_EMAIL`.
-2. **Tim → Undang anggota**: isi email Google anggota dan perannya, lalu kirim pesan undangan (WhatsApp/salin). Anggota cukup membuka alamat situs dan masuk dengan email itu.
+1. Buka `https://USERNAME.github.io/mme/`. Layar masuk menggambar gitar sebentar; form bisa langsung diisi. Masuk dengan username **admin** dan sandi dari log setup (2.3), lalu ganti sandi di **Pengaturan → Akun**.
+2. **Tim → Tambah anggota**: isi nama (username terisi otomatis, mis. `rian.keys`), alat musik, peran. Sandi awal dibuat acak (bisa diganti) → **Buat akun** → kirim pesan berisi alamat, username, dan sandi lewat **WhatsApp** atau **Salin**. Anggota bisa mengganti sandinya di **Pengaturan → Akun**. Anggota lupa sandi? Admin menekan ikon **kunci** di baris anggota itu untuk membuat sandi baru.
 3. **Lagu → Impor lagu**: seret satu lagu utuh atau beberapa stem → tunggu analisis → cek click dengan **Dengar dengan click** → koreksi bila perlu (½×/2×, ketukan 1, ±10 ms) → centang pernyataan hak pakai → **Simpan ke bank lagu**. Audio diunggah ke tim di latar.
 4. Buka lagu → tab **Chart** → tempel chord & lirik (format chord-di-atas-lirik dari situs chord atau ChordPro) → **Simpan chart**. Judul section di kurung siku (mis. `[Chorus]`) agar chart ikut lagu.
 5. **Acara → Buat acara** → **Tambah lagu** → atur urutan, kunci, transisi → **Siapkan offline**.
@@ -198,9 +206,17 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 
 ---
 
+## Pembaruan dari v1.0.0 ke v1.0.1 (login username + sandi)
+
+1. **Backend**: ganti isi `Kode.gs`, `Supabase.gs`, dan `Sync.gs` (Ctrl+A → tempel → Ctrl+S). `AI.gs` dan `appsscript.json` tidak berubah.
+2. Jalankan **setupAppEnvironment** sekali lagi. Data lama tidak diubah; log menampilkan username **admin** dan sandinya (catat).
+3. **Deploy → Kelola deployment** → pensil → **Versi: Versi baru** → **Deploy**.
+4. Supabase: matikan **Allow new users to sign up** (2.3b).
+5. **Frontend**: ekstrak `mme-update-v1.0.1.zip` lalu salin seluruh isinya ke folder proyek Anda (pilih **Ganti/Replace**). Zip ini sengaja tidak berisi `js/config.js`, jadi isian config Anda aman. Lalu `git add .` → `git commit -m "v1.0.1"` → `git push`.
+
 ## Memperbarui aplikasi
 
-- **Frontend**: ubah berkas → dari folder `mme-v1.0.0` jalankan `git add .` → `git commit -m "perubahan"` → `git push`. GitHub Pages memperbarui dalam 1–2 menit; perangkat mengambil versi baru di latar dan memakainya saat aplikasi dibuka berikutnya.
+- **Frontend**: ubah berkas → dari folder proyek (yang berisi `index.html`) jalankan `git add .` → `git commit -m "perubahan"` → `git push`. GitHub Pages memperbarui dalam 1–2 menit; perangkat mengambil versi baru di latar dan memakainya saat aplikasi dibuka berikutnya.
 - **Backend**: setelah mengubah berkas `.gs` → **Deploy → Kelola deployment** → pensil → **Versi: Versi baru** → **Deploy**. URL `/exec` tetap sama.
 - **Database**: jalankan ulang `SETUP_SUPABASE.sql` versi baru (aman, data tidak hilang).
 
@@ -216,7 +232,11 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 | Yang terlihat | Penyebab & solusi |
 |---|---|
 | Aplikasi berjalan "Mode Demo" | `js/config.js` masih `GANTI_…` atau salah ketik. Perbaiki, push ulang, buka ulang aplikasi |
-| "Email … belum terdaftar di tim mana pun" | Admin belum mengundang email itu, atau login memakai akun Google lain |
+| "Username atau kata sandi salah" | Periksa ejaan (username huruf kecil). Lupa sandi: minta Admin menekan ikon kunci di menu Tim. Admin lupa sandi: jalankan `resetSandiAdmin` di Apps Script |
+| "Username … / Email … belum terdaftar di tim mana pun" | Akun belum ditambahkan ke tim (menu Tim), atau dinonaktifkan |
+| "Terlalu banyak percobaan" | Batas percobaan login Supabase. Tunggu beberapa menit |
+| "Supabase menolak domain akun" saat membuat akun | Isi Script Property `AKUN_DOMAIN` (mis. `mme-tim.web.id`) dan nilai yang sama di `js/config.js` (`AKUN_DOMAIN: '…'`), lalu push ulang |
+| Orang luar bisa mendaftar sendiri | Matikan **Allow new users to sign up** di Supabase (2.3b) |
 | Google: `redirect_uri_mismatch` | Redirect URI di Google Cloud harus persis `https://REF.supabase.co/auth/v1/callback` |
 | Setelah login kembali ke halaman salah / localhost | Site URL & Redirect URLs di Supabase belum berisi alamat GitHub Pages lengkap dengan `/mme/` |
 | "Unsupported provider: provider is not enabled" | Google belum di-Enable di Supabase → Sign In / Providers |

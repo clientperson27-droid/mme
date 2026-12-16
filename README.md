@@ -1,4 +1,4 @@
-# MME — Mulyana Music Editing (Rilis 1 · v1.0.0)
+# MME — Mulyana Music Editing (Rilis 1 · v1.0.1)
 
 Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, impor & analisis beat map, multitrack + mixer, click & aba-aba ke in-ear (output split), loop/vamp tepat di bar, chord & lirik yang ikut lagu, setlist per acara, Mode panggung, sinkron tampilan antarperangkat, dan Siapkan offline.
 
@@ -27,7 +27,7 @@ Berkas backend (`Kode.gs`, `Supabase.gs`, `Sync.gs`, `AI.gs`, `appsscript.json`)
 1. Supabase: jalankan `SETUP_SUPABASE.sql` di SQL Editor.
 2. Apps Script: tempel 5 berkas backend, isi Script Properties (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ADMIN_EMAIL`), jalankan `setupAppEnvironment`, deploy sebagai Aplikasi web (Saya / Siapa saja).
 3. Isi `js/config.js`, push folder ini ke GitHub, aktifkan GitHub Pages (main / root).
-4. Aktifkan login Google di Supabase (redirect `https://REF.supabase.co/auth/v1/callback`).
+4. Login memakai username + sandi (akun dibuat Admin di menu Tim). Login Google opsional: aktifkan di Supabase (redirect `https://REF.supabase.co/auth/v1/callback`).
 
 Detail langkah demi langkah: **PANDUAN-INSTALASI.md**.
 

@@ -1,5 +1,5 @@
 /* Halaman Pengaturan: output, click & aba-aba, pedal, tampilan, penyimpanan, Penyedia AI, akun, diagnostik */
-import { Sesi, DEMO, VERSI, labelPeran } from '../core/sesi.js';
+import { Sesi, DEMO, VERSI, labelPeran, usernameDari } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
 import { Cloud, Sinkron } from '../core/cloud.js';
@@ -53,8 +53,15 @@ export const Pengaturan = {
           ${baris('Tampilan bawaan', 'Lirik saja cocok untuk singer', seg('tampil', [['semua', 'Semua'], ['chord', 'Chord saja'], ['lirik', 'Lirik saja']], Setelan.tampil))}`),
         panel('simpan', 'Penyimpanan offline', `<div data-simpan><span class="muat"></span></div>`),
         adaAi ? panel('ai', 'Penyedia AI', `<p class="mut kecil">AI dipakai untuk <b>merapikan chart</b> tempelan menjadi format chord di atas lirik. Kunci API disimpan di server (Script Properties) dan hanya tampil tersamar. Paket gratis bisa memakai data untuk pelatihan model; jangan kirim data pribadi.</p><div data-ai></div>`) : '',
-        panel('akun', 'Akun', DEMO ? '<p class="mut">Mode demo — tidak ada akun. Isi <code>js/config.js</code> untuk login Google dan sinkron tim.</p><button class="btn bahaya" data-resetdemo>' + ic('trash-2') + ' Hapus data demo di perangkat ini</button>'
-          : `${baris(esc(Sesi.email), esc(Sesi.namaTim()) + ' · ' + esc(labelPeran(Sesi.peran)), `<button class="btn bahaya" data-keluar>${ic('log-out')} Keluar</button>`)}`),
+        panel('akun', 'Akun', DEMO ? '<p class="mut">Mode demo — tidak ada akun. Isi <code>js/config.js</code> untuk login dan sinkron tim.</p><button class="btn bahaya" data-resetdemo>' + ic('trash-2') + ' Hapus data demo di perangkat ini</button>'
+          : `${baris(esc(usernameDari(Sesi.email) ? 'Username: ' + usernameDari(Sesi.email) : Sesi.email), esc(Sesi.namaTim()) + ' · ' + esc(labelPeran(Sesi.peran)) + (usernameDari(Sesi.email) ? '' : ' · masuk dengan Google'), `<button class="btn bahaya" data-keluar>${ic('log-out')} Keluar</button>`)}
+          ${usernameDari(Sesi.email) ? `<form class="form" data-fsandi style="margin-top:14px;max-width:520px" autocomplete="on"><h3 style="margin:0">Ganti kata sandi</h3>
+            <input type="text" name="username" value="${esc(usernameDari(Sesi.email))}" autocomplete="username" hidden>
+            <label class="f"><span>Sandi sekarang</span><input class="in" name="lama" type="password" autocomplete="current-password" maxlength="72" required></label>
+            <div class="form-2"><label class="f"><span>Sandi baru</span><input class="in" name="baru" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+            <label class="f"><span>Ulangi sandi baru</span><input class="in" name="ulang" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label></div>
+            <p class="mut kecil" style="margin:0">Minimal 8 karakter. Gabungkan huruf dan angka agar sulit ditebak.</p>
+            <div><button class="btn utama" type="submit" data-gsandi>${ic('key-round')} Simpan sandi baru</button></div></form>` : ''}`),
         panel('diag', 'Diagnostik', `<dl data-diag style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px 14px;margin:8px 0 0;font-size:14.5px"></dl><button class="btn kecil" data-salindiag style="margin-top:10px">${ic('copy', 'sm')} Salin hasil</button>`)
       ].join('');
       penyimpanan(); diag();
@@ -62,6 +69,17 @@ export const Pengaturan = {
       if (ctx.q.b) setTimeout(() => { const el = document.getElementById('set-' + ctx.q.b); el && el.scrollIntoView({ block: 'start' }); }, 30);
     }
     const terapkan = ubah => { simpanSetelan(ubah); Pemain.terapkanSetelan(); };
+    isi.addEventListener('submit', async e => {
+      if (!e.target.matches('[data-fsandi]')) return; e.preventDefault();
+      const f = e.target, lama = f.lama.value, baru = f.baru.value;
+      if (baru.length < 8 || /\s/.test(baru)) { toast('Sandi baru minimal 8 karakter, tanpa spasi.', 'bad'); return f.baru.focus(); }
+      if (baru !== f.ulang.value) { toast('Ulangi sandi baru belum sama.', 'bad'); return f.ulang.focus(); }
+      if (!navigator.onLine) return toast('Ganti sandi perlu internet.', 'bad');
+      await sibuk(f.querySelector('[data-gsandi]'), async () => {
+        try { await Cloud.gantiSandi(lama, baru); f.reset(); toast('Sandi berhasil diganti.', 'ok'); }
+        catch (er) { toast(er.message, 'bad'); }
+      }, 'Menyimpan…');
+    });
     isi.onclick = async e => {
       const sg = e.target.closest('[data-seg] [data-v]');
       if (sg) { const nama = sg.closest('[data-seg]').dataset.seg, v = sg.dataset.v, num = ['countIn', 'acap'].includes(nama); terapkan({ [nama]: num ? +v : v }); $$('[data-v]', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', b === sg)); if (nama === 'bahasa' && Pemain.E) Pemain.muatAba().then(() => toast('Aba-aba bahasa ' + (v === 'id' ? 'Indonesia' : 'Inggris') + ' dimuat.')); if (nama === 'hemat') toast('Berlaku saat lagu dibuka berikutnya.'); return; }
