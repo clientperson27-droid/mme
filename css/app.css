@@ -541,3 +541,10 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .lp-atas{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line,#2A2F37);background:var(--transport,#16191E)}
 .lp-atas .mut{flex:1}
 .lapis-pisah iframe{width:100%;height:100%;border:0;display:block}
+
+/* Samakan dengan AI: pratinjau hasil */
+.hasil-ai{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;margin-top:10px}
+.hasil-ai h4{margin:0 0 6px;font-size:15px}
+.hasil-ai .tabel-gulir{max-height:46dvh;overflow:auto}
+.pra-chart{margin:0;max-height:46dvh;overflow:auto;background:var(--bg,#0F1114);border:1px solid var(--line,#2A2F37);border-radius:10px;padding:10px 12px;font:13px/1.5 var(--f-m,monospace);white-space:pre}
+@media (max-width:720px){.hasil-ai{grid-template-columns:minmax(0,1fr)}}

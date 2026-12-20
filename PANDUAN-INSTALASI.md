@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.1.0
+# Panduan Instalasi Moelyana Music Editing · v1.1.1
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -206,6 +206,14 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 
 ---
 
+## Pembaruan dari v1.1.0 ke v1.1.1 (Samakan dengan AI)
+
+1. **Backend**: ganti isi `Kode.gs` dan `Sync.gs`, simpan, lalu **Deploy → Kelola deployment → pensil → Versi baru → Deploy**.
+2. **Frontend**: salin isi `mme-update-v1.1.1.zip` ke folder proyek (Replace), lalu `git add .` → `git commit -m "v1.1.1"` → `git push`.
+3. Cek **Pengaturan → Diagnostik**: "Versi aplikasi" harus **1.1.1 · server 1.1.1**.
+
+Tombol **Samakan dengan AI** (langkah Chord & Lirik) membaca chord per bar dari audio, lalu AI menyusun ulang bagian lagu dan menulis chart dalam baris bar dengan lirik di bawahnya. Hasilnya ditampilkan dulu sebelum dipakai, dan bisa dikembalikan.
+
 ## Pembaruan dari v1.0.1 ke v1.1.0 (studio lagu 4 langkah, Panggung baru, hapus lagu, pisah instrumen)
 
 1. **Backend**: ganti isi `Kode.gs`, `Supabase.gs`, dan `Sync.gs` (Ctrl+A → tempel → Ctrl+S). `AI.gs`, `appsscript.json`, dan `SETUP_SUPABASE.sql` tidak berubah.
@@ -263,6 +271,8 @@ Catatan: halaman Pisahkan instrumen paling cepat di Vercel (berkas `vercel.json`
 | Pisahkan instrumen: "kartu grafis berhenti" | GPU (sering Intel) tidak kuat. Aplikasi pindah ke CPU otomatis; tutup Chrome sepenuhnya sebelum mencoba GPU lagi |
 | Pisahkan instrumen sangat lambat | Buka lewat alamat Vercel (bukan GitHub Pages) agar CPU multi-thread; pakai laptop, bukan HP |
 | Tab pemisah tidak terbuka | Browser memblokir pop-up: pilih **Buka di tab baru** atau **Buka di halaman ini** di jendela yang muncul |
+| Samakan dengan AI: "Jumlah bar dari AI tidak cocok" | AI salah menghitung panjang lagu. Cek tempo di langkah 1, lalu coba lagi; penanda lama tetap dipakai |
+| Samakan dengan AI lama atau gagal | Pilih model yang lebih cepat (mis. Gemini Flash-Lite) di Pengaturan → Penyedia AI, lalu coba lagi |
 | Chord hasil deteksi kurang tepat | Deteksi chord hanya perkiraan. Perbaiki di editor; baris `| D | % |` berarti satu kotak = satu bar |
 
 ## Yang belum ada (rencana)

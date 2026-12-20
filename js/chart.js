@@ -81,7 +81,10 @@ function mmeTp(ch,n,flat){
 function mmeTpKey(key,n){const k=mmeKeyInfo(key);if(!k)return key||'?';return mmeNoteName(k.pc+n,mmeUseFlat(key,n))+(k.minor?'m':'')}
 function mmeCanon(n){return n.toLowerCase().trim().replace(/^(reff?|refrain)\b/,'chorus').replace(/^(ayat|bait)\b/,'verse').replace(/^pre[- ]?(chorus|reff?)\b/,'pre').replace(/^(interlude|instrumen(tal)?|musik)\b/,'inst').replace(/^(ending|coda)\b/,'outro').replace(/\s+/g,' ')}
 function mmeFindBlock(chart,name){
-  const c=mmeCanon(name),base=c.replace(/\s*\d+$/,''),B=chart.blocks;
-  return B.find(b=>mmeCanon(b.name)===c)||B.find(b=>mmeCanon(b.name)===base)||B.find(b=>mmeCanon(b.name).replace(/\s*\d+$/,'')===base)||null;
+  const c=mmeCanon(name),base=c.replace(/\s*\d+$/,''),B=chart.blocks,isi=b=>b.lines.length>0;
+  const uji=[b=>mmeCanon(b.name)===c,b=>mmeCanon(b.name)===base,b=>mmeCanon(b.name).replace(/\s*\d+$/,'')===base];
+  for(const t of uji){const b=B.find(x=>t(x)&&isi(x));if(b)return b}   // judul ulang tanpa isi ([Verse 2], [Chorus]) memakai isi bagian bernama sama
+  for(const t of uji){const b=B.find(t);if(b)return b}
+  return null;
 }
-if(typeof module!=='undefined')module.exports={mmeHeader,mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine,mmeLinimasa,mmeBarRow};
+if(typeof module!=='undefined')module.exports={mmeCanon,mmeHeader,mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine,mmeLinimasa,mmeBarRow};

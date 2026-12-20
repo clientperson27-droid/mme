@@ -3,11 +3,13 @@
 import { Sesi, DEMO } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { gas } from '../core/api.js';
-import { mixdown } from '../core/engine.js';
+import { mixdown, setSections } from '../core/engine.js';
+import { bersihBagian } from '../core/peta.js';
+import { ringkasDeteksi, periksaHasilAI } from '../core/samakan.js';
 import { Setelan, simpanSetelan } from '../core/setelan.js';
 import { ChartView, kerangka } from '../core/chartview.js';
 import { rapikanTempelan } from '../core/tempel.js';
-import { esc, uuid, debounce, $, $$ } from '../core/util.js';
+import { esc, uuid, debounce, bus, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
 import { pref } from './bersama.js';
@@ -20,7 +22,7 @@ export const LangkahChart = {
       <div class="alat-chart">
         <a class="btn" data-google href="https://www.google.com/search?q=${encodeURIComponent([s.title, s.artist, 'chord'].filter(Boolean).join(' '))}" target="_blank" rel="noopener">${ic('search')} Cari di Google</a>
         <button class="btn sorot" data-tempel>${ic('clipboard-paste')} Tempel & rapikan</button>
-        <button class="btn" data-aibtn>${ic('wand-sparkles')} Rapikan dengan AI</button>
+        <button class="btn" data-aibtn title="AI menyamakan chord & lirik tempelan dengan lagu: urutan bagian, panjang tiap bagian, dan chord per bar">${ic('wand-sparkles')} Samakan dengan AI</button>
         <button class="btn" data-deteksi>${ic('audio-waveform')} Deteksi chord dari audio</button>
         <button class="btn" data-bagian title="Pilih baris di editor, lalu tekan tombol ini">${ic('list-plus')} Buat bagian</button>
         <button class="btn hantu" data-kerangka>${ic('layout-template')} Kerangka dari peta</button></div>` : ''}
@@ -64,12 +66,15 @@ export const LangkahChart = {
       if (lama.trim()) toastKembali(lama);
       return true;
     };
-    function toastKembali(lama) {               // bilah urungkan di atas editor (tidak menghalangi layar seperti dialog)
+    function toastKembali(lama, petaLama) {     // bilah urungkan di atas editor (tidak menghalangi layar seperti dialog)
       const tua = $('.kembali-bar', isi); if (tua) tua.remove();
       const bar = document.createElement('div'); bar.className = 'kembali-bar'; bar.setAttribute('role', 'status');
-      bar.innerHTML = '<span>Chart diganti. Periksa pratinjau di sebelah.</span><button class="btn kecil" data-k>' + ic('undo-2', 'sm') + ' Kembalikan teks lama</button><button class="btn hantu kotak kecil" data-x aria-label="Tutup">' + ic('x', 'sm') + '</button>';
+      bar.innerHTML = '<span>' + (petaLama ? 'Chart dan penanda bagian diganti.' : 'Chart diganti.') + ' Periksa pratinjau di sebelah.</span><button class="btn kecil" data-k>' + ic('undo-2', 'sm') + ' Kembalikan teks lama</button><button class="btn hantu kotak kecil" data-x aria-label="Tutup">' + ic('x', 'sm') + '</button>';
       ta.before(bar);
-      bar.querySelector('[data-k]').onclick = async () => { ta.value = lama; setC(lama); await simpan(); bar.remove(); toast('Teks lama dikembalikan.'); };
+      bar.querySelector('[data-k]').onclick = async () => {
+        if (petaLama) await pakaiPeta(petaLama);
+        ta.value = lama; setC(lama); await simpan(); bar.remove(); toast(petaLama ? 'Chart dan penanda bagian lama dikembalikan.' : 'Teks lama dikembalikan.');
+      };
       bar.querySelector('[data-x]').onclick = () => bar.remove();
     }
 
@@ -96,15 +101,56 @@ export const LangkahChart = {
         if (await ganti(baru, 'hasil tempelan')) toast(r.bagian + ' bagian dirapikan' + (r.dibuang ? ', ' + r.dibuang + ' baris sampah dibuang' : '') + (r.punyaChord ? '.' : '. Belum ada chord: coba "Deteksi chord dari audio".'), 'ok');
       };
     }
+    async function pakaiPeta(L) {             // ganti penanda bagian (sama seperti langkah 3) lalu gambar ulang transport & pratinjau
+      if (!S.song) return;
+      setSections(S.song, L); await DB.simpan('songs', { id, sections: S.song.sections.map(bersihBagian) }); S.catatSig(); bus.emit('peta', id);
+    }
     async function rapikanAI(b) {
       let aktif = false; if (!DEMO) { const r = await gas('ai.status', {}); aktif = r.ok && r.data.aktif; }
-      if (!aktif) { dialog({ judul: 'Rapikan dengan AI', lebar: 460, isi: `<p>${DEMO ? 'Fitur AI tidak tersedia di Mode Demo.' : 'Belum ada Penyedia AI yang aktif.'} Admin bisa memasang kunci API gratis (mis. Google Gemini) di <b>Pengaturan → Penyedia AI</b>.</p><p class="mut kecil">Tanpa AI, "Tempel & rapikan" tetap bisa merapikan teks secara otomatis.</p>`, kaki: '<button class="btn utama" data-tutup>Oke</button>' }); return; }
-      if (!ta.value.trim()) return toast('Tempel chord & lirik dulu.', 'bad');
+      if (!aktif) { dialog({ judul: 'Samakan dengan AI', lebar: 460, isi: `<p>${DEMO ? 'Fitur AI tidak tersedia di Mode Demo.' : 'Belum ada Penyedia AI yang aktif.'} Admin bisa memasang kunci API gratis (mis. Google Gemini) di <b>Pengaturan → Penyedia AI</b>.</p><p class="mut kecil">Tanpa AI, pakai <b>Tempel & rapikan</b> lalu <b>Deteksi chord dari audio</b>.</p>`, kaki: '<button class="btn utama" data-tutup>Oke</button>' }); return; }
+      if (!ta.value.trim()) return toast('Tempel chord & lirik dulu (tombol "Tempel & rapikan").', 'bad');
+      const so = S.song; if (!so || !so.total) return toast('Atur tempo lagu di langkah 1 dulu.', 'bad');
       await sibuk(b, async () => {
-        const r = await gas('ai.rapikanChart', { teks: ta.value, judul: S.lagu().title, kunci: S.lagu().song_key, sections: secs().map(x => x.name) }, { batasMs: 90000 });
+        let det = null;
+        if (E.tracks.length) { try { S.pesan('Langkah 1/2 · mendengarkan chord per bar dari audio…'); det = await jalankanDeteksi(); } catch (e) { det = null; } }
+        S.pesan('Langkah 2/2 · AI menyamakan chart dengan lagu… (biasanya 15–60 detik)');
+        const lagu = S.lagu();
+        const r = await gas('ai.samakanChart', {
+          teks: ta.value, judul: lagu.title, artis: lagu.artist, kunci: lagu.song_key, bpm: lagu.bpm, meter: lagu.meter, total: so.total, pre: so.pre || 0,
+          sections: so.sections.map(x => ({ name: x.name, bars: x.bars })), deteksi: det ? { key: det.key, bars: ringkasDeteksi(det.bars) } : null
+        }, { batasMs: 180000 });
+        S.pesan('');
         if (!r.ok) return toast(r.message, 'bad');
-        if (await ganti(r.data.chart, 'hasil AI')) toast(r.message + (r.data.catatan ? ' Catatan: ' + r.data.catatan : ''), 'ok');
-      }, 'AI merapikan…');
+        dialogHasilAI(r.data);
+      }, 'AI bekerja…');
+    }
+    function dialogHasilAI(o) {
+      const so = S.song, cek = periksaHasilAI(o, so.total, so.sections), lamaN = so.sections.length;
+      const L = cek.bagian; let awal = 1;
+      const tabel = L ? L.map(x => { const t = '<tr><td>' + esc(x.name) + '</td><td class="num">' + awal + '–' + (awal + x.bars - 1) + '</td><td class="num">' + x.bars + '</td></tr>'; awal += x.bars; return t; }).join('') : '';
+      const d = dialog({ judul: 'Hasil Samakan dengan AI', lebar: 820, isi: `
+        <p style="margin-top:0">${o.dariDeteksi ? 'Chart disusun dari teks tempelan Anda dan chord per bar yang terdengar di audio.' : 'Lagu ini belum punya audio, jadi chord dibagi ke panjang bagian yang ada.'} <b>${cek.cocok} dari ${cek.jumlah}</b> bagian punya chord.</p>
+        ${o.catatan ? `<div class="info kecil-info">${ic('info')}<div>${esc(o.catatan)}</div></div>` : ''}
+        <div class="hasil-ai">
+          <div>${L ? `<h4>Bagian lagu <small class="mut">${lamaN} penanda → ${L.length} bagian</small></h4><div class="tabel-gulir"><table class="tabel"><thead><tr><th>Nama</th><th>Bar</th><th>Panjang</th></tr></thead><tbody>${tabel}</tbody></table></div>`
+            : `<h4>Bagian lagu</h4><p class="mut kecil">Jumlah bar dari AI tidak cocok dengan lagu, jadi penanda bagian yang sekarang tetap dipakai.</p>`}
+            ${cek.laporan.length ? `<p class="mut kecil">Jumlah bar dirapikan: ${esc(cek.laporan.join(' · '))}</p>` : ''}</div>
+          <div><h4>Chart</h4><pre class="pra-chart">${esc(cek.chart)}</pre></div>
+        </div>
+        ${L ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-gantipeta checked> Ganti penanda bagian (langkah 3) dengan bagian di atas</label>` : ''}
+        <p class="mut kecil" style="margin-bottom:0">Dari ${esc(o.penyedia || 'AI')}${o.model ? ' · ' + esc(o.model) : ''}. AI bisa keliru: putar lagu dan cek chord light. Semuanya bisa dikembalikan.</p>`,
+        kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>Pakai hasil ini</button>' });
+      d.el.querySelector('[data-ok]').onclick = async () => {
+        const gp = d.el.querySelector('[data-gantipeta]'), ubahPeta = !!(L && gp && gp.checked);
+        const lama = ta.value, petaLama = ubahPeta ? so.sections.map(bersihBagian) : null;
+        d.tutup();
+        if (ubahPeta) await pakaiPeta(L.map(x => ({ name: x.name, bars: x.bars, note: '' })));
+        ta.value = cek.chart; setC(ta.value);
+        const upd = { id, chart: ta.value }; if (o.kunci && !S.lagu().song_key) upd.song_key = o.kunci;
+        await DB.simpan('songs', upd); S.catatSig(); S.kepala();
+        toastKembali(lama, petaLama);
+        toast('Chart' + (ubahPeta ? ' dan penanda bagian' : '') + ' sudah disamakan. Putar lagu untuk mengecek.', 'ok');
+      };
     }
     async function buatBagian() {
       const a = ta.selectionStart, z = ta.selectionEnd, v = ta.value;
@@ -115,16 +161,20 @@ export const LangkahChart = {
       ta.value = v.slice(0, awal) + (awal > 0 && v[awal - 2] !== '\n' ? '\n' : '') + '[' + nama.trim() + ']\n' + v.slice(awal, sampai) + v.slice(sampai);
       setC(ta.value); simpan(); toast('Bagian "' + nama.trim() + '" dibuat.', 'ok');
     }
+    async function jalankanDeteksi() {
+      const so = S.song;
+      const harmoni = E.tracks.filter(t => !/drum|perkusi|percus|vokal|vocal|voc|click|klik|guide|cue/i.test(t.name) && !t.mute);
+      const pakai = harmoni.length && harmoni.length < E.tracks.length ? harmoni : E.tracks;
+      S.pesan('Mendeteksi chord dari ' + (pakai === E.tracks ? 'audio lagu' : pakai.map(t => t.name).join(', ')) + '…');
+      const mono = await mixdown(pakai.map(t => t.buffer)), beatT = [];
+      for (let i = 0; i < so.total; i++) { const len = so.barLen(i); for (let j = 0; j < so.beats; j++) beatT.push(so.barT[i] + j * len / so.beats); }
+      beatT.push(so.barT[so.total]);
+      return await new Promise((ok, no) => { const w = new Worker('js/chord-worker.js'); w.onmessage = ev => { w.terminate(); ev.data.ok ? ok(ev.data.hasil) : no(new Error(ev.data.m)); }; w.onerror = er => { w.terminate(); no(new Error(er.message || 'worker gagal')); }; const x = new Float32Array(mono.data); w.postMessage({ x, sr: mono.sr, beatT: Float64Array.from(beatT), beatsPerBar: so.beats }, [x.buffer]); });
+    }
     async function deteksiChord(b) {
       const so = S.song; if (!so || !E.tracks.length) return toast('Butuh audio lagu (langkah 1) untuk mendeteksi chord.', 'bad');
       await sibuk(b, async () => {
-        const harmoni = E.tracks.filter(t => !/drum|perkusi|percus|vokal|vocal|voc|click|klik|guide|cue/i.test(t.name) && !t.mute);
-        const pakai = harmoni.length && harmoni.length < E.tracks.length ? harmoni : E.tracks;
-        S.pesan('Mendeteksi chord dari ' + (pakai === E.tracks ? 'audio lagu' : pakai.map(t => t.name).join(', ')) + '…');
-        const mono = await mixdown(pakai.map(t => t.buffer)), beatT = [];
-        for (let i = 0; i < so.total; i++) { const len = so.barLen(i); for (let j = 0; j < so.beats; j++) beatT.push(so.barT[i] + j * len / so.beats); }
-        beatT.push(so.barT[so.total]);
-        const hasil = await new Promise((ok, no) => { const w = new Worker('js/chord-worker.js'); w.onmessage = ev => { w.terminate(); ev.data.ok ? ok(ev.data.hasil) : no(new Error(ev.data.m)); }; w.onerror = er => { w.terminate(); no(new Error(er.message || 'worker gagal')); }; const x = new Float32Array(mono.data); w.postMessage({ x, sr: mono.sr, beatT: Float64Array.from(beatT), beatsPerBar: so.beats }, [x.buffer]); });
+        const hasil = await jalankanDeteksi();
         S.pesan(''); dialogHasilChord(hasil);
       }, 'Mendeteksi…');
     }
@@ -145,11 +195,12 @@ export const LangkahChart = {
         const semua = d.el.querySelector('input[name=hc]:checked').value === 'semua'; d.tutup();
         let L = (ta.value || '').replace(/\r/g, '').split('\n'); const lama = ta.value;
         if (!ta.value.trim()) L = ['{key: ' + h.key + '}'];
-        let n = 0;
+        let n = 0; const sudah = new Set();
         for (const r of rows) {
           if (!semua && r.ada) continue;
           const bar = barisBar(r.cells); if (!bar.length) continue;
           const canon = window.mmeCanon(r.x.name);
+          if (sudah.has(canon)) continue; sudah.add(canon);          // bagian yang diulang (Chorus ke-2, ke-3) memakai baris chord yang sama
           let hi = L.findIndex(l => { const hh = window.mmeHeader(l.trim()); return hh && window.mmeCanon(hh.name) === canon; });
           if (hi < 0) { L.push('', '[' + r.x.name + ']', ...bar); n++; continue; }
           if (semua) { let j = hi + 1; while (j < L.length && !window.mmeHeader(L[j].trim())) { if (/\|/.test(L[j]) && window.mmeIsChordLine(L[j].trim())) L.splice(j, 1); else j++; } }

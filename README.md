@@ -1,8 +1,8 @@
-# Moelyana Music Editing (v1.1.0)
+# Moelyana Music Editing (v1.1.1)
 
 Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, impor & analisis beat map, multitrack + mixer, click & aba-aba ke in-ear (output split), loop/vamp tepat di bar, chord & lirik yang ikut lagu (chord light), setlist per acara, Mode Panggung, sinkron tampilan antarperangkat, Siapkan offline, dan Pisahkan instrumen (AI) langsung di browser.
 
-Halaman lagu punya 4 langkah edit: **Lagu & Track** (tempo, ketukan 1, click sebelum ketukan 1), **Chord & Lirik** (tempel & rapikan, rapikan dengan AI, cari di Google, deteksi chord dari audio), **Penanda Bagian** (tombol M, seret di garis waktu) dan **Klik & Aba-aba** per bagian.
+Halaman lagu punya 4 langkah edit: **Lagu & Track** (tempo, ketukan 1, click sebelum ketukan 1), **Chord & Lirik** (tempel & rapikan, cari di Google, deteksi chord dari audio, dan **Samakan dengan AI** yang menyusun bagian lagu dan chord per bar dari teks tempelan + audio), **Penanda Bagian** (tombol M, seret di garis waktu) dan **Klik & Aba-aba** per bagian.
 
 ## Isi folder ini (= isi repository GitHub)
 

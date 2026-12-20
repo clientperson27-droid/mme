@@ -73,7 +73,7 @@ export class ChartView {
     for (const x of this.el.querySelectorAll('.cl.on, b.nyala')) x.classList.remove('on', 'nyala');
     if (cKey && b0) { const el = (b0.chordEl[ck.ev.li] || [])[ck.ev.ci]; if (el) el.classList.add('nyala'); }
     let tgt = null;
-    if (nowI >= 0 && b0) { const L = b0.lines; if (li >= 0 && L[li]) { L[li].classList.add('on'); tgt = L[li]; } else tgt = b0.el; }
+    if (nowI >= 0 && b0) { const L = b0.lines; if (li >= 0 && L[li]) { L[li].classList.add('on'); tgt = L[li]; const lr = L[li + 1]; if (L[li].classList.contains('br') && lr && lr.classList.contains('nc')) lr.classList.add('on'); } else tgt = b0.el; }   // lirik di bawah baris bar ikut menyala
     else if (pre && nextI >= 0 && this.peta[nextI]) tgt = this.peta[nextI].el;
     else if (curI >= 0 && this.peta[curI]) tgt = this.peta[curI].el;
     if (tgt && tgt !== this.last.tgt && (this.o.autoscroll ?? Setelan.autoscroll) && performance.now() > this.tahan) {
