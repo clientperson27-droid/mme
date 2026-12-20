@@ -68,3 +68,29 @@ export function periksaHasilAI(data, total, petaLama) {
   const cocok = dipakai.filter(x => G().mmeFindBlock && G().mmeFindBlock(ch, x.name)).length;
   return { bagian, chart: pas.chart, laporan: pas.laporan, cocok, jumlah: dipakai.length };
 }
+
+/** Penanda bagian dari chart: panjang tiap bagian = jumlah kotak di baris bar-nya (| C | Am | % |).
+ *  Judul ulang tanpa isi ([Chorus 3]) memakai panjang bagian bernama sama. Bagian yang chord-nya masih di atas lirik
+ *  (tanpa baris bar) tidak bisa dihitung → masuk `kurang`. pre = bar sebelum ketukan 1 (dijadikan bagian "Awal"). */
+export function petaDariChart(teks, total, pre) {
+  const g = G(), hasil = { bagian: [], kurang: [], jumlah: 0, catatan: '' };
+  if (!g.mmeParseChart || !String(teks || '').trim()) return hasil;
+  const ch = g.mmeParseChart(teks);
+  const hitung = b => {
+    if (!b || !b.lines.length) return 0;
+    if (b.lines.some(l => !l.bar && l.segs.some(x => x.c))) return -1;        // campur: chord di atas lirik
+    return b.lines.filter(l => l.bar).reduce((a, l) => a + l.cells.length, 0);
+  };
+  for (const b of ch.blocks) {
+    let n = hitung(b);
+    if (!b.lines.length) n = hitung(g.mmeFindBlock ? g.mmeFindBlock(ch, b.name) : null);
+    if (n > 0) hasil.bagian.push({ name: b.name, bars: n }); else hasil.kurang.push(b.name);
+  }
+  hasil.jumlah = hasil.bagian.reduce((a, x) => a + x.bars, 0);
+  const T = +total || 0, P = Math.max(0, +pre || 0);
+  if (T && P && hasil.jumlah + P <= T && hasil.jumlah !== T) hasil.bagian.unshift({ name: 'Awal', bars: P });
+  const isi = hasil.bagian.reduce((a, x) => a + x.bars, 0);
+  if (T && isi < T) hasil.catatan = 'Chart berisi ' + isi + ' bar, lagu ' + T + ' bar: ' + (T - isi) + ' bar terakhir menjadi bagian "Sisa".';
+  else if (T && isi > T) hasil.catatan = 'Chart berisi ' + isi + ' bar, lagu hanya ' + T + ' bar: ' + (isi - T) + ' bar terakhir dipotong.';
+  return hasil;
+}

@@ -4,8 +4,8 @@ import { Sesi, DEMO } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { gas } from '../core/api.js';
 import { mixdown, setSections } from '../core/engine.js';
-import { bersihBagian } from '../core/peta.js';
-import { ringkasDeteksi, periksaHasilAI } from '../core/samakan.js';
+import { bersihBagian, nomorBar } from '../core/peta.js';
+import { ringkasDeteksi, periksaHasilAI, petaDariChart } from '../core/samakan.js';
 import { Setelan, simpanSetelan } from '../core/setelan.js';
 import { ChartView, kerangka } from '../core/chartview.js';
 import { rapikanTempelan } from '../core/tempel.js';
@@ -25,6 +25,7 @@ export const LangkahChart = {
         <button class="btn" data-aibtn title="AI menyamakan chord & lirik tempelan dengan lagu: urutan bagian, panjang tiap bagian, dan chord per bar">${ic('wand-sparkles')} Samakan dengan AI</button>
         <button class="btn" data-deteksi>${ic('audio-waveform')} Deteksi chord dari audio</button>
         <button class="btn" data-bagian title="Pilih baris di editor, lalu tekan tombol ini">${ic('list-plus')} Buat bagian</button>
+        <button class="btn" data-petachart title="Penanda bagian lagu dibuat ulang dari chart: urutan dan panjang tiap bagian = jumlah kotak di baris bar">${ic('flag')} Penanda ikut chart</button>
         <button class="btn hantu" data-kerangka>${ic('layout-template')} Kerangka dari peta</button></div>` : ''}
       <div class="${bisa ? 'grid-chart' : ''}">
         ${bisa ? `<section class="panel tulis"><div class="panel-kepala"><h3>Tulis</h3><small class="mut" data-simpaninfo>Tersimpan otomatis</small></div>
@@ -47,16 +48,23 @@ export const LangkahChart = {
     $('[data-key]', isi).textContent = kunciTeks(tp0);
     function setC(teks) {
       cv.set({ teks, sections: secs(), tp: +P().transpose || 0, capo: +P().capo || 0, view: P().view || view, fs: +P().font || fs, kosong: bisa ? 'Tempel chord & lirik di kolom Tulis, atau pakai Tempel & rapikan.' : 'MD atau Admin belum menambahkan chart.' });
-      const ci = $('[data-cinfo]', isi); if (ci) ci.textContent = cv.chart ? (cv.sinkron ? cv.cocok + ' dari ' + secs().length + ' bagian punya chord dan ikut lagu.' : 'Nama bagian belum cocok dengan peta lagu (langkah 3).') + (cv.chart.key ? ' Kunci: ' + cv.chart.key + '.' : '') : '';
+      const ci = $('[data-cinfo]', isi); if (ci) ci.textContent = cv.chart ? (cv.sinkron ? cv.cocok + ' dari ' + secs().length + ' bagian punya chord dan ikut lagu.' : 'Nama bagian belum cocok dengan peta lagu (langkah 3).') + (cv.chart.key ? ' Kunci: ' + cv.chart.key + '.' : '') + (bisa && bedaDenganChart(teks) ? ' Panjang bagian di chart beda dengan penanda lagu: tekan "Penanda ikut chart".' : '') : '';
+    }
+    function bedaDenganChart(teks) {             // chart sudah lengkap dengan baris bar, tetapi penanda lagu belum sama
+      const so = S.song; if (!so || !so.total) return false;
+      const r = petaDariChart(teks, so.total, so.pre || 0); if (!r.bagian.length || r.kurang.length) return false;
+      const a = r.bagian.map(x => x.name + ':' + x.bars).join('|'), b = so.sections.filter(x => x.name !== 'Sisa').map(x => x.name + ':' + x.bars).join('|');
+      return a !== b;
     }
     setC(s.chart || '');
     S.frame = i => cv.update(i);
     S.saatPeta = () => setC(ta ? ta.value : S.lagu().chart);
-    const simpan = async () => { if (!ta) return; const ch = window.mmeParseChart(ta.value), upd = { id, chart: ta.value }; if (ch.key && !S.lagu().song_key) upd.song_key = ch.key; await DB.simpan('songs', upd); S.catatSig(); S.kepala(); const si = $('[data-simpaninfo]', isi); if (si) si.textContent = 'Tersimpan ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); };
-    const simpanNanti = debounce(simpan, 1200);
+    let kotor = false;                         // ada ketikan yang belum tersimpan (hanya ini yang boleh disimpan otomatis)
+    const simpan = async () => { if (!ta) return; kotor = false; const ch = window.mmeParseChart(ta.value), upd = { id, chart: ta.value }; if (ch.key && !S.lagu().song_key) upd.song_key = ch.key; await DB.simpan('songs', upd); S.catatSig(); S.kepala(); const si = $('[data-simpaninfo]', isi); if (si) si.textContent = 'Tersimpan ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); };
+    const simpanNanti = debounce(() => { if (kotor) simpan(); }, 1200);
     if (ta) {
-      let t = 0; ta.oninput = () => { const si = $('[data-simpaninfo]', isi); if (si) si.textContent = 'Mengetik…'; clearTimeout(t); t = setTimeout(() => setC(ta.value), 250); simpanNanti(); };
-      ta.onblur = () => { if (ta.value !== S.lagu().chart) simpan(); };
+      let t = 0; ta.oninput = () => { kotor = true; const si = $('[data-simpaninfo]', isi); if (si) si.textContent = 'Mengetik…'; clearTimeout(t); t = setTimeout(() => setC(ta.value), 250); simpanNanti(); };
+      ta.onblur = () => { if (kotor) simpan(); };
     }
     S.saatData = () => { if (ta && document.activeElement === ta) return 'tahan'; };
     const ganti = async (teksBaru, judul) => {
@@ -85,6 +93,7 @@ export const LangkahChart = {
       if (b.matches('[data-aibtn]')) return rapikanAI(b);
       if (b.matches('[data-deteksi]')) return deteksiChord(b);
       if (b.matches('[data-bagian]')) return buatBagian();
+      if (b.matches('[data-petachart]')) return penandaDariChart();
       if (b.matches('[data-kerangka]')) { if (ta.value.trim() && !(await konfirmasi('Ganti isi editor dengan kerangka dari peta lagu?', { ok: 'Ganti' }))) return; ta.value = kerangka(secs(), S.lagu().song_key); setC(ta.value); simpan(); return; }
     });
     function dialogTempel() {
@@ -104,6 +113,38 @@ export const LangkahChart = {
     async function pakaiPeta(L) {             // ganti penanda bagian (sama seperti langkah 3) lalu gambar ulang transport & pratinjau
       if (!S.song) return;
       setSections(S.song, L); await DB.simpan('songs', { id, sections: S.song.sections.map(bersihBagian) }); S.catatSig(); bus.emit('peta', id);
+    }
+    function bilahPeta(petaLama, pesan) {     // bilah urungkan khusus penanda (teks chart tidak disentuh)
+      const tua = $('.kembali-bar', isi); if (tua) tua.remove();
+      const bar = document.createElement('div'); bar.className = 'kembali-bar'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span>' + esc(pesan) + '</span><button class="btn kecil" data-k>' + ic('undo-2', 'sm') + ' Kembalikan penanda lama</button><button class="btn hantu kotak kecil" data-x aria-label="Tutup">' + ic('x', 'sm') + '</button>';
+      ta.before(bar);
+      bar.querySelector('[data-k]').onclick = async () => { await pakaiPeta(petaLama); setC(ta.value); bar.remove(); toast('Penanda bagian lama dikembalikan.'); };
+      bar.querySelector('[data-x]').onclick = () => bar.remove();
+    }
+    async function penandaDariChart() {
+      const so = S.song; if (!so || !so.total) return toast('Atur tempo lagu di langkah 1 dulu.', 'bad');
+      if (kotor) await simpan();
+      const r = petaDariChart(ta.value, so.total, so.pre || 0);
+      if (!r.bagian.length && !r.kurang.length) return toast('Chart masih kosong.', 'bad');
+      if (r.kurang.length) {
+        dialog({ judul: 'Penanda ikut chart', lebar: 500, isi: `<p style="margin-top:0">Panjang bagian ini belum bisa dihitung karena chord-nya belum ditulis sebagai baris bar: <b>${r.kurang.map(esc).join(', ')}</b>.</p>
+          <p class="mut kecil">Tulis chord tiap bagian sebagai baris bar, satu kotak = satu bar, lalu lirik di bawahnya:</p><pre class="pra-chart">[Verse 1]
+| F | Dm | Gm |
+tak tempuh sewelas ewu kilometer</pre>
+          <p class="mut kecil">Bisa juga atur penanda dengan tangan di langkah <b>Penanda Bagian</b>: ketik panjang (bar), tombol gunting untuk memisah, atau tekan M saat lagu diputar.</p>`, kaki: '<button class="btn utama" data-tutup>Oke</button>' });
+        return;
+      }
+      let mulai = 0; const baris = r.bagian.map((x, k) => { const m = mulai; mulai += x.bars; return `<tr${m >= so.total ? ' class="mut"' : ''}><td>${k + 1}</td><td>${esc(x.name)}</td><td class="num">bar ${nomorBar(m, so.pre || 0)}</td><td class="num">${x.bars}</td></tr>`; }).join('');
+      const d = dialog({ judul: 'Penanda ikut chart', lebar: 560, isi: `<p style="margin-top:0">Penanda bagian lagu (${so.sections.length} bagian) diganti dengan ${r.bagian.length} bagian dari chart. Panjang tiap bagian = jumlah kotak di baris bar-nya.</p>
+        ${r.catatan ? `<div class="info warn kecil-info">${ic('triangle-alert')}<div>${esc(r.catatan)}</div></div>` : ''}
+        <div class="tabel-gulir" style="max-height:46dvh"><table class="tabel"><thead><tr><th>#</th><th>Bagian</th><th>Mulai</th><th>Panjang</th></tr></thead><tbody>${baris}</tbody></table></div>`,
+        kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>Pakai penanda ini</button>' });
+      d.el.querySelector('[data-ok]').onclick = async () => {
+        d.tutup(); const lama = secs().map(bersihBagian);
+        await pakaiPeta(r.bagian); setC(ta.value);
+        bilahPeta(lama, 'Penanda bagian sekarang mengikuti chart (' + S.song.sections.length + ' bagian).');
+      };
     }
     async function rapikanAI(b) {
       let aktif = false; if (!DEMO) { const r = await gas('ai.status', {}); aktif = r.ok && r.data.aktif; }
@@ -222,6 +263,8 @@ export const LangkahChart = {
       if (l) { const on = l.getAttribute('aria-pressed') !== 'true'; l.setAttribute('aria-pressed', on); simpanSetelan({ lampuChord: on }); cv.lampu = on; cv.last = {}; }
     };
     $('[data-capo]', isi).onchange = async e => { await simpanPref({ capo: +e.target.value }); setC(ta ? ta.value : S.lagu().chart); };
-    return () => { if (ta && ta.value !== (S.lagu() || {}).chart) simpan(); };
+    // Saat pindah langkah / data datang dari perangkat lain: simpan hanya bila ada ketikan baru.
+    // (Dulu teks lama di editor ikut tersimpan dan menimpa chart yang baru datang dari perangkat lain.)
+    return () => { if (ta && kotor) simpan(); };
   }
 };

@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.1.1
+# Panduan Instalasi Moelyana Music Editing · v1.1.2
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,20 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan dari v1.1.1 ke v1.1.2 (penanda bagian ikut chart, gunting bagian)
+
+Hanya frontend; backend tidak berubah.
+
+1. Salin **isi** folder `mme-update-v1.1.2` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.1.2"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.1.2 · server 1.1.1**.
+
+Yang baru:
+- **Penanda ikut chart** (langkah Chord & Lirik) dan **Ikuti chart** (langkah Penanda Bagian): penanda lagu dibuat dari chart. Panjang tiap bagian = jumlah kotak di baris bar `| F | Dm | % |`. Ada pratinjau dan tombol **Kembalikan penanda lama**.
+- Di tabel **Penanda Bagian**: tombol gunting untuk memisah satu bagian jadi dua, dan kolom **Panjang** sekarang boleh lebih besar dari bagian berikutnya (bagian sesudahnya ikut terpakai; bisa diurungkan).
+- Baris bar boleh berisi `N.C.` (tanpa chord), dihitung satu bar.
+- Perbaikan: bila langkah **Chord & Lirik** sedang terbuka di satu perangkat, chart yang baru disimpan dari perangkat lain tidak lagi tertimpa teks lama.
 
 ## Pembaruan dari v1.1.0 ke v1.1.1 (Samakan dengan AI)
 

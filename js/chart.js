@@ -2,7 +2,7 @@
 const MME_NOTE={C:0,'B#':0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,Fb:4,'E#':5,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11,Cb:11};
 const MME_SH=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],MME_FL=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const MME_CHORD=/^([A-G][#b]?)((?:maj|min|m|dim|aug|sus|add|M|\+|°|ø|\d|\(|\)|#|b|-)*)(?:\/([A-G][#b]?))?$/;
-const MME_NEUTRAL=/^(\|+|-+|\/+|x\d+|\d+x|\(x?\d+x?\)|\.+|%|N\.?C\.?)$/i;
+const MME_NEUTRAL=/^(\|+|-+|\/+|x\d+|\d+x|\(x?\d+x?\)|\.+|%|N\.?(?:C\.?)?)$/i;
 const MME_SEC='intro|verse|ayat|bait|pre[- ]?chorus|pre[- ]?reff?|chorus|reff?|refrain|bridge|interlude|instrumental|instrumen|musik|outro|ending|coda|tag|vamp|bagian|solo|break';
 function mmeIsChord(t){t=t.replace(/^\(|\)$/g,'');return MME_CHORD.test(t)}
 function mmeIsChordLine(t){const k=t.split(/\s+/).filter(Boolean);let c=0;for(const x of k){if(mmeIsChord(x))c++;else if(!MME_NEUTRAL.test(x))return false}return c>0}
@@ -17,7 +17,8 @@ function mmeHeader(t){
 }
 function mmeChordOnly(t){if(/\|/.test(t))return mmeBarRow(t);return{co:true,segs:t.split(/\s+/).filter(x=>mmeIsChord(x)).map(c=>({c:c.replace(/^\(|\)$/g,''),l:''}))}}
 /* Baris bar: "| D | % | Bm A |" → satu sel per bar; % = ulang bar sebelumnya */
-function mmeBarRow(t){const cells=[];for(const part of t.split('|')){const k=part.trim().split(/\s+/).filter(Boolean);if(!k.length)continue;const ch=[];for(const x of k){if(x==='%'||/^%+$/.test(x))ch.push('%');else if(mmeIsChord(x))ch.push(x.replace(/^\(|\)$/g,''))}if(ch.length)cells.push(ch)}
+function mmeIsBarLine(t){if(!/^\|/.test(t))return false;const k=t.split(/[\s|]+/).filter(Boolean);return k.some(x=>/^%+$/.test(x)||/^N\.?(?:C\.?)?$/i.test(x)||mmeIsChord(x))&&k.every(x=>/^%+$/.test(x)||MME_NEUTRAL.test(x)||mmeIsChord(x))}
+function mmeBarRow(t){const cells=[];for(const part of t.split('|')){const k=part.trim().split(/\s+/).filter(Boolean);if(!k.length)continue;const ch=[];for(const x of k){if(x==='%'||/^%+$/.test(x))ch.push('%');else if(/^N\.?(?:C\.?)?$/i.test(x))ch.push('N.C.');else if(mmeIsChord(x))ch.push(x.replace(/^\(|\)$/g,''))}if(ch.length)cells.push(ch)}
   return{co:true,bar:true,cells,segs:cells.flat().filter(c=>c!=='%').map(c=>({c,l:''}))}}
 function mmeInline(raw){
   const parts=raw.split(/\[([^\]]+)\]/),segs=[];
@@ -59,6 +60,7 @@ function mmeParseChart(txt){
     if(/^(judul|title|lagu|artis|artist|penyanyi|band|oleh|by|capo|tempo|bpm|birama|album)\s*[:=]/i.test(t))continue;
     const h=mmeHeader(t);
     if(h){open(h.name);if(h.rest)push(mmeChordOnly(h.rest));continue}
+    if(mmeIsBarLine(t)){push(mmeBarRow(t));continue}   // | C | Am | % | (juga | N.C. | % |)
     if(mmeIsChordLine(t)){
       if(/\|/.test(t)){push(mmeBarRow(t));continue}
       const nx=lines[i+1];
@@ -87,4 +89,4 @@ function mmeFindBlock(chart,name){
   for(const t of uji){const b=B.find(t);if(b)return b}
   return null;
 }
-if(typeof module!=='undefined')module.exports={mmeCanon,mmeHeader,mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine,mmeLinimasa,mmeBarRow};
+if(typeof module!=='undefined')module.exports={mmeCanon,mmeHeader,mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine,mmeLinimasa,mmeBarRow,mmeIsBarLine};

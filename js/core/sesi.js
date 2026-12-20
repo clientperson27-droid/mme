@@ -13,7 +13,7 @@ export const usernameDari = email => { const d = '@' + CFG.akunDomain; email = S
 export const namaAkun = email => usernameDari(email) || String(email || '');
 /** Mode Demo: tanpa Supabase. Semua data hanya di perangkat ini. */
 export const DEMO = !CFG.url || !CFG.anon;
-export const VERSI = '1.1.1';
+export const VERSI = '1.1.2';
 
 const LABEL = { admin: 'Admin tim', md: 'MD / Worship leader', operator: 'Operator', anggota: 'Anggota' };
 export const labelPeran = p => LABEL[p] || 'Anggota';
