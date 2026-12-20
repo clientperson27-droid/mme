@@ -1,6 +1,6 @@
-# Panduan Instalasi MME (Mulyana Music Editing) · Rilis 1 · v1.0.1
+# Panduan Instalasi Moelyana Music Editing · v1.1.0
 
-MME adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
+Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
 Panduan ini untuk orang awam. Kerjakan dari atas ke bawah di **laptop/komputer**. Perkiraan waktu: **60–90 menit**.
 
@@ -206,6 +206,16 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 
 ---
 
+## Pembaruan dari v1.0.1 ke v1.1.0 (studio lagu 4 langkah, Panggung baru, hapus lagu, pisah instrumen)
+
+1. **Backend**: ganti isi `Kode.gs`, `Supabase.gs`, dan `Sync.gs` (Ctrl+A → tempel → Ctrl+S). `AI.gs`, `appsscript.json`, dan `SETUP_SUPABASE.sql` tidak berubah.
+2. **Deploy → Kelola deployment** → pensil → **Versi: Versi baru** → **Deploy**. URL `/exec` tetap sama. Tanpa langkah ini, lagu yang dihapus tetap terhapus dari aplikasi, tetapi file audionya tertinggal di Supabase Storage.
+3. **Frontend**: ekstrak `mme-update-v1.1.0.zip`, lalu salin **isi** folder `mme-update-v1.1.0` ke folder proyek Anda (pilih **Ganti/Replace**). Zip ini sengaja tidak berisi `js/config.js`, jadi isian config Anda aman. Bila ada `uji-stem.html` dan `js/stem/uji.js` dari paket uji sebelumnya, hapus keduanya.
+4. Dari folder proyek: `git add .` → `git commit -m "v1.1.0"` → `git push`. Vercel memperbarui otomatis ±1 menit.
+5. Buka aplikasi, tekan **Ctrl+Shift+R** (laptop) atau tutup lalu buka lagi (HP). Di **Pengaturan → Diagnostik**, baris "Versi aplikasi" harus menulis **1.1.0 · server 1.1.0** (angka server muncul setelah Apps Script dideploy ulang).
+
+Catatan: halaman Pisahkan instrumen paling cepat di Vercel (berkas `vercel.json` membuat CPU bisa multi-thread). Di GitHub Pages tetap jalan, tetapi CPU hanya 1 thread.
+
 ## Pembaruan dari v1.0.0 ke v1.0.1 (login username + sandi)
 
 1. **Backend**: ganti isi `Kode.gs`, `Supabase.gs`, dan `Sync.gs` (Ctrl+A → tempel → Ctrl+S). `AI.gs` dan `appsscript.json` tidak berubah.
@@ -249,11 +259,16 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 | Click terlambat | Pakai kabel, bukan Bluetooth |
 | Sinkron berhenti beberapa hari | Proyek Supabase dijeda (paket gratis) → Restore project |
 | Tampilan versi lama | Tutup aplikasi sepenuhnya lalu buka lagi, atau Ctrl+Shift+R di laptop |
+| Pisahkan instrumen: "Model AI tidak bisa diunduh" | Jaringan memblokir Hugging Face. Unduh `htdemucs_6s.onnx` (285 MB) lewat tautan di halaman itu, lalu tekan **Pilih file model** |
+| Pisahkan instrumen: "kartu grafis berhenti" | GPU (sering Intel) tidak kuat. Aplikasi pindah ke CPU otomatis; tutup Chrome sepenuhnya sebelum mencoba GPU lagi |
+| Pisahkan instrumen sangat lambat | Buka lewat alamat Vercel (bukan GitHub Pages) agar CPU multi-thread; pakai laptop, bukan HP |
+| Tab pemisah tidak terbuka | Browser memblokir pop-up: pilih **Buka di tab baru** atau **Buka di halaman ini** di jendela yang muncul |
+| Chord hasil deteksi kurang tepat | Deteksi chord hanya perkiraan. Perbaiki di editor; baris `| D | % |` berarti satu kotak = satu bar |
 
-## Yang belum ada di Rilis 1 (rencana)
+## Yang belum ada (rencana)
 
-Rilis 2: tempo 50–100% & transpose audio, rekam latihan, aba-aba rekaman suara sendiri, output multi-kanal, MIDI, jadwal pelayanan & notifikasi WA. Rilis 3: MME Stem Engine (pisah stem offline di Windows).
+Rilis berikutnya: speed 50–100% & ubah key audio, rekam latihan, aba-aba rekaman suara sendiri, output multi-kanal, MIDI, jadwal pelayanan & notifikasi WA.
 
 ---
 
-© 2026 MME · created by **RM Digital Studio**
+© 2026 Moelyana Music Editing · created by **RM Digital Studio**

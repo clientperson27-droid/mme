@@ -1,11 +1,14 @@
-/* Mode panggung operator (C7, D5, B9, E4): layar penuh, setlist, transport besar, mixer cepat, siaran posisi live. */
+/* Mode panggung (Perform): kartu Bagian · Chord · Bar·Beat · Status, chart besar dengan chord menyala,
+   panel setlist (NOW/NEXT, klik = berikutnya, klik dua kali = buka sekarang), mixer vertikal, bilah transport, tombol Panik. */
 import { Sesi } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { Pemain } from '../core/pemain.js';
 import { Setelan, simpanSetelan } from '../core/setelan.js';
 import { ChartView } from '../core/chartview.js';
+import { pasangTransport } from '../core/transport.js';
+import { warnaBagian, nomorBar } from '../core/peta.js';
 import { Live } from '../core/live.js';
-import { esc, fmt, $, $$ } from '../core/util.js';
+import { esc, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast } from '../core/ui.js';
 import { lagu, setlist, kunciTampil } from './bersama.js';
@@ -16,27 +19,37 @@ export const Panggung = {
     const evId = ctx.param[0], ev = evId !== '-' ? DB.get('events', evId) : null;
     if (!Sesi.boleh('panggung')) { ctx.el.innerHTML = `<div class="layar-penuh"><div class="pg-atas"><a class="btn" href="#/">${ic('x')} Keluar</a></div><div class="kosong"><b>Mode panggung khusus Operator, MD, dan Admin.</b>Anggota bisa membuka <a href="#/ikut/${esc(evId)}">Ikuti chart</a>.</div><div></div></div>`; return; }
     let items = ev ? setlist(evId).filter(x => lagu(x.song_id)) : (ctx.q.lagu && lagu(ctx.q.lagu) ? [{ id: '-', song_id: ctx.q.lagu, transpose: 0, transition: 'stop' }] : []);
-    let idx = Math.max(0, Math.min(items.length - 1, +ctx.q.i || 0)), mode = Setelan.pgMode || 'besar', raf = 0, lastKey = '', jedaTimer = null, live = null, lastSend = '';
+    let idx = Math.max(0, Math.min(items.length - 1, +ctx.q.i || 0)), antre = null, raf = 0, lastKey = '', jedaTimer = null, live = null, lastSend = '', fs = Math.max(26, Setelan.fs + 6);
+    const dimainkan = new Set();
     const kembali = ev ? '#/acara/' + evId : ctx.q.lagu ? '#/lagu/' + ctx.q.lagu : '#/';
-    ctx.el.innerHTML = `<div class="layar-penuh" data-pg>
-      <div class="pg-atas"><a class="btn" href="${kembali}" aria-label="Keluar mode panggung">${ic('x')} <span class="sembunyi-hp">Keluar</span></a>
+    const sisiAwal = Setelan.pgSisi || (innerWidth >= 1100 ? 'setlist' : '');
+    ctx.el.innerHTML = `<div class="layar-penuh pg2" data-pg>
+      <div class="pg-atas"><a class="btn" href="${kembali}" aria-label="Keluar mode panggung">${ic('x')}<span class="sembunyi-hp"> Keluar</span></a>
         <div class="t"><b data-judul></b><small data-sub></small></div>
         <span class="status-live" data-live title="Perangkat yang mengikuti"><i></i><span></span></span>
-        <span class="seg sembunyi-hp" role="group" aria-label="Tampilan"><button data-mode="besar" aria-pressed="${mode === 'besar'}">Section</button><button data-mode="chart" aria-pressed="${mode === 'chart'}">Chart</button></span>
-        <button class="btn kotak sembunyi-pc" data-sisi aria-label="Setlist & mixer">${ic('list-music')}</button>
-        <button class="btn kotak sembunyi-hp" data-fs aria-label="Layar penuh">${ic('maximize')}</button></div>
-      <div class="pg-isi"><div class="pg-tengah">
-          <div class="besar" data-besar><span class="lbl">Bagian aktif</span><div class="sek diam" data-sek>–</div><div class="dots" data-dots></div><div class="bb" data-bb></div><div class="berikut" data-berikut></div><p class="pesan" data-pesan role="status" style="margin:0"></p></div>
-          <div class="chart" data-chart hidden style="flex:1"></div>
-          <div class="grid-sec" data-secs></div></div>
-        <aside class="pg-sisi" data-aside><div><div class="panel-kepala"><span class="label">Setlist</span><span class="mut kecil" data-n></span></div><div class="tumpuk" style="gap:6px" data-setlist></div></div>
-          <div><div class="panel-kepala"><span class="label">Mixer cepat</span></div><div class="mini-mix" data-mix></div></div></aside></div>
-      <div class="pg-bawah"><button class="btn stop" data-t="main">${ic('play', 'lg')}<span>Main</span><small>Spasi</small></button><button class="btn loop" data-t="loop" aria-pressed="false">${ic('repeat', 'lg')}<span>Loop</span><small>L</small></button><button class="btn" data-t="vamp">${ic('infinity', 'lg')}<span>Vamp</span><small>V</small></button><button class="btn" data-t="lagu">${ic('skip-forward', 'lg')}<span>Lagu berikutnya</span><small>N</small></button></div></div>`;
+        <span class="btn-grup sl-nav"><button class="btn kotak" data-pindah="-1" aria-label="Lagu sebelumnya">${ic('chevron-left')}</button><span class="sl-lbl sembunyi-hp">Setlist</span><button class="btn kotak" data-pindah="1" aria-label="Lagu berikutnya (N)">${ic('chevron-right')}</button></span>
+        <button class="btn kotak" data-sisi="mixer" aria-pressed="${sisiAwal === 'mixer'}" aria-label="Mixer" title="Mixer">${ic('sliders-vertical')}</button>
+        <button class="btn kotak" data-sisi="setlist" aria-pressed="${sisiAwal === 'setlist'}" aria-label="Setlist" title="Setlist">${ic('list-music')}</button>
+        <button class="btn kotak sembunyi-hp" data-fs aria-label="Layar penuh">${ic('maximize')}</button>
+        <button class="btn panik" data-panik title="Hentikan semua bunyi sekarang">${ic('octagon-x')}<span class="sembunyi-hp"> Panik</span></button></div>
+      <div class="pg-kartu">
+        <div class="kartu-pg" data-kbag><span class="lbl">Bagian</span><b class="nilai" data-bag>–</b><small data-bagsub></small></div>
+        <div class="kartu-pg"><span class="lbl">Chord</span><b class="nilai"><span data-ch>–</span><small class="nx" data-chnx></small></b><small data-chsub></small></div>
+        <div class="kartu-pg"><span class="lbl">Bar · Beat</span><b class="nilai num" data-bb>–</b><span class="dots" data-dots></span></div>
+        <div class="kartu-pg sembunyi-hp"><span class="lbl">Status</span><b class="sedang" data-st>Siap</b><small data-stsub></small></div></div>
+      <div class="pg-badan">
+        <section class="pg-chart"><div class="pg-chart-alat"><button class="btn kecil tg-btn" data-lampu aria-pressed="${Setelan.lampuChord !== false}">Chord light</button><span class="tp" role="group" aria-label="Ukuran huruf"><button class="btn kotak kecil" data-fsz="-2" aria-label="Perkecil huruf">A−</button><button class="btn kotak kecil" data-fsz="2" aria-label="Perbesar huruf">A+</button></span><p class="pesan" data-pesan role="status"></p></div>
+          <div class="chart pg-chartview" data-chart></div></section>
+        <aside class="pg-panel" data-panel="mixer" ${sisiAwal === 'mixer' ? '' : 'hidden'}><div class="panel-kepala"><span class="label">Mixer</span><button class="btn hantu kotak kecil" data-tutupsisi aria-label="Tutup mixer">${ic('x', 'sm')}</button></div><div class="mixer pg-mixer" data-mix></div></aside>
+        <aside class="pg-panel" data-panel="setlist" ${sisiAwal === 'setlist' ? '' : 'hidden'}><div class="panel-kepala"><span class="label">Setlist <span class="mut" data-n></span></span><button class="btn hantu kotak kecil" data-tutupsisi aria-label="Tutup setlist">${ic('x', 'sm')}</button></div>
+          <p class="mut kecil" style="margin:0 0 6px">Klik = main berikutnya · Klik dua kali = buka sekarang</p><div class="tumpuk" style="gap:6px" data-setlist></div></aside></div>
+      <div data-transport></div></div>`;
     const E = await Pemain.siapkan();
-    const pg = $('[data-pg]', ctx.el), cvEl = $('[data-chart]', ctx.el), cv = new ChartView(cvEl);
+    const pg = $('[data-pg]', ctx.el), cv = new ChartView($('[data-chart]', pg)); cv.lampu = Setelan.lampuChord !== false;
     const pesan = m => { const p = $('[data-pesan]', pg); if (p) p.textContent = m || ''; };
     ctx.on('pesan', pesan);
     ctx.on('memuat', m => { if (m.on && m.teks) pesan(m.teks); });
+    const tp = pasangTransport($('[data-transport]', pg), { saatUbah: () => { lastKey = ''; kirimLive(true); } });
     if (ev) { live = new Live(evId, 'operator'); live.onjumlah = n => { const l = $('[data-live]', pg); l.classList.toggle('on', n > 0); l.lastChild.textContent = n + ' mengikuti'; }; live.onjumlah(0); }
     else $('[data-live]', pg).hidden = true;
 
@@ -44,50 +57,71 @@ export const Panggung = {
       if (!items.length) return;
       clearTimeout(jedaTimer); jedaTimer = null;
       idx = Math.max(0, Math.min(items.length - 1, i)); const it = items[idx], s = lagu(it.song_id);
+      if (antre === idx) antre = null;
       Pemain.stop();
       history.replaceState(null, '', '#/panggung/' + evId + '?' + (ev ? 'i=' + idx : 'lagu=' + it.song_id));
-      $('[data-judul]', pg).textContent = s.title;
-      $('[data-sub]', pg).textContent = [ev ? ev.title : 'Lagu', 'Kunci ' + kunciTampil(s, it.transpose || 0), s.bpm ? Math.round(s.bpm) + ' BPM' : '', s.meter || '4/4'].filter(Boolean).join(' · ');
+      $('[data-judul]', pg).textContent = s.title + (s.artist ? ' — ' + s.artist : '');
+      $('[data-sub]', pg).textContent = [ev ? 'Lagu ' + (idx + 1) + ' dari ' + items.length : 'Lagu', 'Kunci ' + kunciTampil(s, it.transpose || 0), s.bpm ? Math.round(s.bpm) + ' BPM' : '', s.meter || '4/4'].filter(Boolean).join(' · ');
       gambarSetlist();
       try { await Pemain.muat(it.song_id, { mix: it.mix || null, simpan: items[idx + 1] ? [items[idx + 1].song_id] : [] }); pesan(E.song.tracks.length ? '' : 'Tanpa audio: click & aba-aba saja.'); }
       catch (e) { pesan(e.message); toast(e.message, 'bad'); return; }
-      gambarSecs(); gambarMix(); setChart(); lastKey = ''; kirimLive(true);
+      tp.gambarPeta(E.song); gambarMix(); setChart(); lastKey = ''; kirimLive(true);
       if (items[idx + 1]) setTimeout(() => Pemain.siapkanLatar(items[idx + 1].song_id), 1500);
       if (opsi.main) Pemain.main();
     }
-    function setChart() { const it = items[idx], s = lagu(it.song_id); cv.set({ teks: s.chart || '', sections: E.song.sections, tp: it.transpose || 0, fs: Math.max(28, Setelan.fs + 6), autoscroll: true, kosong: 'Lagu ini belum punya chart.' }); }
+    function setChart() { const it = items[idx], s = lagu(it.song_id); cv.set({ teks: s.chart || '', sections: E.song.sections, tp: it.transpose || 0, fs, autoscroll: true, kosong: 'Lagu ini belum punya chart. Isi di halaman lagu → Chord & Lirik.' }); }
     function gambarSetlist() {
-      $('[data-n]', pg).textContent = items.length + ' lagu';
-      $('[data-setlist]', pg).innerHTML = items.map((x, i) => { const s = lagu(x.song_id); return `<button class="sl-item ${i === idx ? 'aktif' : ''}" data-item="${i}"><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="t"><b>${esc(s.title)}</b><small>${esc(kunciTampil(s, x.transpose || 0))} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'}${x.transition === 'auto' ? ' · lanjut otomatis' : x.transition === 'gap' ? ' · jeda ' + (x.gap_sec || 0) + ' dtk' : ''}</small></span>${i === idx ? '<span class="chip ok">Aktif</span>' : i === idx + 1 ? '<span class="chip">Berikutnya</span>' : ''}</button>`; }).join('');
+      $('[data-n]', pg).textContent = '· ' + items.length + ' lagu';
+      $('[data-setlist]', pg).innerHTML = items.map((x, i) => { const s = lagu(x.song_id); return `<button class="sl-item ${i === idx ? 'aktif' : ''} ${i === antre ? 'antre' : ''}" data-item="${i}"><span class="no">${dimainkan.has(i) && i !== idx ? ic('check', 'sm') : String(i + 1).padStart(2, '0')}</span><span class="t"><b>${esc(s.title)}</b><small>${esc(kunciTampil(s, x.transpose || 0))} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'}${x.transition === 'auto' ? ' · lanjut otomatis' : x.transition === 'gap' ? ' · jeda ' + (x.gap_sec || 0) + ' dtk' : ''}</small></span>${i === idx ? '<span class="chip ok">NOW</span>' : i === (antre != null ? antre : idx + 1) ? '<span class="chip warn-chip">NEXT</span>' : ''}</button>`; }).join('');
     }
-    function gambarSecs() { $('[data-secs]', pg).innerHTML = E.song.sections.map((x, k) => `<button class="sec" data-sec="${k}">${esc(x.name)}</button>`).join(''); }
     function gambarMix() {
-      const r = (k, n, v, m) => `<div class="r"><span title="${esc(n)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</span><input type="range" min="0" max="100" value="${Math.round(v)}" data-v="${k}" aria-label="Volume ${esc(n)}"><button class="ms m" data-m="${k}" aria-pressed="${!!m}" aria-label="Mute ${esc(n)}">M</button><span></span></div>`;
-      $('[data-mix]', pg).innerHTML = E.tracks.map((t, k) => r(k, t.name, t.vol * 100, t.mute)).join('') + r('klik', 'Click', Setelan.klik, false) + r('aba', 'Aba-aba', Setelan.aba, false) + r('master', 'Master', Setelan.master, false);
+      const strip = (k, nama, warna, vol, out, mute, solo, kelas) => `<div class="strip ${kelas || ''}" style="--c:${warna}" data-s="${k}"><div class="nm" title="${esc(nama)}">${esc(nama)}</div>
+        ${out != null ? `<button class="btn kecil" data-ear="${k}" aria-pressed="${out === 'In-ear'}" style="min-height:30px;padding:0 8px;font-size:12px">In-ear</button>` : `<span class="rt">${kelas === 'master' ? 'Semua' : 'In-ear'}</span>`}
+        <div style="display:flex;gap:4px"><button class="ms m" data-m="${k}" aria-pressed="${!!mute}" aria-label="Mute ${esc(nama)}">M</button>${solo != null ? `<button class="ms s" data-so="${k}" aria-pressed="${!!solo}" aria-label="Solo ${esc(nama)}">S</button>` : ''}</div>
+        <div class="fader"><input class="vr" type="range" min="0" max="100" value="${Math.round(vol)}" data-v="${k}" aria-label="Volume ${esc(nama)}"><div class="meter"><i data-mt="${k}"></i></div></div><span class="db" data-db="${k}">${Math.round(vol)}</span></div>`;
+      $('[data-mix]', pg).innerHTML = E.tracks.map((t, k) => strip(k, t.name, t.color || '#7D8693', t.vol * 100, t.output || 'PA', t.mute, t.solo)).join('')
+        + strip('klik', 'Click', 'var(--t-click)', Setelan.klik, null, Setelan.klikOn === false, null, 'ear') + strip('aba', 'Aba-aba', 'var(--t-click)', Setelan.aba, null, !Setelan.cues, null, 'ear') + strip('master', 'Master', 'var(--ink)', Setelan.master, null, false, null, 'master');
     }
-    $('[data-mix]', pg).oninput = e => { const k = e.target.dataset.v; if (k == null) return; const v = +e.target.value; if (k === 'klik' || k === 'aba' || k === 'master') { simpanSetelan({ [k]: v }); Pemain.terapkanSetelan(); } else { E.tracks[+k].vol = v / 100; E.applyMix(); } };
-    $('[data-mix]', pg).onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const k = b.dataset.m, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); if (k === 'klik' || k === 'aba' || k === 'master') { const g = k === 'klik' ? E.clickBus : k === 'aba' ? E.cueBus : E.master; g.gain.setTargetAtTime(on ? 0 : Setelan[k] / 100, E.ctx.currentTime, 0.02); } else { E.tracks[+k].mute = on; E.applyMix(); } };
-
-    function laguBerikut() { if (idx < items.length - 1) muatItem(idx + 1); else toast('Ini lagu terakhir di setlist.'); }
-    Pemain.kendali = { laguBerikut };
-    ctx.on('selesai', sid => {                                         // transisi antarlagu (B9)
-      const it = items[idx]; if (!it || sid !== it.song_id || idx >= items.length - 1) { kirimLive(true); return; }
-      if (it.transition === 'auto') muatItem(idx + 1, { main: true });
-      else if (it.transition === 'gap') { let n = it.gap_sec || 4; muatItem(idx + 1).then(() => { const hit = () => { if (n <= 0) { jedaTimer = null; Pemain.main(); return; } pesan('Lagu berikutnya mulai dalam ' + n + ' dtk… (tekan Main untuk mulai sekarang)'); n--; jedaTimer = setTimeout(hit, 1000); }; hit(); }); }
-      else muatItem(idx + 1);
-    });
-
-    pg.onclick = async e => {
-      const t = e.target.closest('[data-t]');
-      if (t) { const a = t.dataset.t; if (a === 'main') { clearTimeout(jedaTimer); jedaTimer = null; await Pemain.main(); } else if (a === 'loop') E.toggleLoop(); else if (a === 'vamp') E.vamp(); else if (a === 'lagu') laguBerikut(); lastKey = ''; kirimLive(true); return; }
-      const s = e.target.closest('[data-sec]'); if (s) { E.jumpTo(E.song.sections[+s.dataset.sec].start); lastKey = ''; kirimLive(true); return; }
-      const it = e.target.closest('[data-item]'); if (it) { muatItem(+it.dataset.item); $('[data-aside]', pg).classList.remove('buka'); return; }
-      const m = e.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; simpanSetelan({ pgMode: mode }); terapkanMode(); return; }
-      if (e.target.closest('[data-sisi]')) $('[data-aside]', pg).classList.toggle('buka');
-      if (e.target.closest('[data-fs]')) { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (er) { } }
+    const mix = $('[data-mix]', pg);
+    mix.oninput = e => { const k = e.target.dataset.v; if (k == null) return; const v = +e.target.value; $(`[data-db="${k}"]`, mix).textContent = v; if (k === 'klik' || k === 'aba' || k === 'master') { simpanSetelan({ [k]: v }); Pemain.terapkanSetelan(); } else { E.tracks[+k].vol = v / 100; E.applyMix(); } };
+    mix.onclick = e => {
+      const ear = e.target.closest('[data-ear]'); if (ear) { const k = +ear.dataset.ear, on = E.tracks[k].output !== 'In-ear'; E.setOutput(k, on ? 'In-ear' : 'PA'); ear.setAttribute('aria-pressed', on); return; }
+      const b = e.target.closest('[data-m],[data-so]'); if (!b) return; const k = b.dataset.m || b.dataset.so, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on);
+      if (k === 'klik') { simpanSetelan({ klikOn: !on }); Pemain.terapkanSetelan(); } else if (k === 'aba') { simpanSetelan({ cues: !on }); Pemain.terapkanSetelan(); }
+      else if (k === 'master') E.master.gain.setTargetAtTime(on ? 0 : Setelan.master / 100, E.ctx.currentTime, 0.02);
+      else { const t = E.tracks[+k]; if (b.dataset.m != null) t.mute = on; else t.solo = on; E.applyMix(); }
     };
-    function terapkanMode() { $$('[data-mode]', pg).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode)); $('[data-besar]', pg).hidden = mode === 'chart'; cvEl.hidden = mode !== 'chart'; lastKey = ''; }
-    terapkanMode();
+    const mv = {};
+    function meter() {
+      const set = (k, v) => { const el = mix.querySelector(`[data-mt="${k}"]`); if (!el) return; const s = Math.min(1, v); mv[k] = Math.max(s, (mv[k] || 0) * 0.9); el.style.transform = 'scaleY(' + mv[k].toFixed(3) + ')'; el.classList.toggle('clip', v >= 0.99); };
+      E.tracks.forEach((t, k) => set(k, Pemain.puncak(t.a))); set('klik', Pemain.puncak(E.aClick)); set('aba', Pemain.puncak(E.aCue)); set('master', Math.max(Pemain.puncak(E.aPa), Pemain.puncak(E.aEar)));
+    }
+
+    function laguBerikut() { const n = antre != null ? antre : idx + 1; if (n < items.length) { dimainkan.add(idx); muatItem(n); } else toast('Ini lagu terakhir di setlist.'); }
+    Pemain.kendali = { laguBerikut };
+    ctx.on('selesai', sid => {                                         // transisi antarlagu
+      const it = items[idx]; if (!it || sid !== it.song_id) { kirimLive(true); return; }
+      dimainkan.add(idx); const n = antre != null ? antre : idx + 1;
+      if (n >= items.length) { gambarSetlist(); kirimLive(true); return; }
+      if (it.transition === 'auto') muatItem(n, { main: true });
+      else if (it.transition === 'gap') { let c = it.gap_sec || 4; muatItem(n).then(() => { const hit = () => { if (c <= 0) { jedaTimer = null; Pemain.main(); return; } pesan('Lagu berikutnya mulai dalam ' + c + ' dtk… (tekan Main untuk mulai sekarang)'); c--; jedaTimer = setTimeout(hit, 1000); }; hit(); }); }
+      else muatItem(n);
+    });
+    let tunda = 0;
+    pg.addEventListener('click', e => {
+      const it = e.target.closest('[data-item]');
+      if (it) { const i = +it.dataset.item; clearTimeout(tunda); tunda = setTimeout(() => { if (i === idx) return; if (!E.playing) { dimainkan.add(idx); muatItem(i); } else { antre = antre === i ? null : i; gambarSetlist(); toast(antre === i ? '"' + lagu(items[i].song_id).title + '" dimainkan berikutnya.' : 'Antrean dibatalkan.'); } }, 230); return; }
+      const pd = e.target.closest('[data-pindah]'); if (pd) { const n = idx + +pd.dataset.pindah; if (n >= 0 && n < items.length) { dimainkan.add(idx); muatItem(n); } return; }
+      const sd = e.target.closest('[data-sisi]'); if (sd) { const k = sd.dataset.sisi, buka = sd.getAttribute('aria-pressed') !== 'true'; aturSisi(buka ? k : ''); return; }
+      if (e.target.closest('[data-tutupsisi]')) return aturSisi('');
+      if (e.target.closest('[data-fs]')) { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (er) { } return; }
+      if (e.target.closest('[data-panik]')) { clearTimeout(jedaTimer); jedaTimer = null; Pemain.stop(); try { E.master.gain.cancelScheduledValues(E.ctx.currentTime); E.master.gain.setValueAtTime(0, E.ctx.currentTime); E.master.gain.setTargetAtTime(Setelan.master / 100, E.ctx.currentTime + 0.4, 0.05); } catch (er) { } lastKey = ''; kirimLive(true); toast('Semua bunyi dihentikan.'); return; }
+      const l = e.target.closest('[data-lampu]'); if (l) { const on = l.getAttribute('aria-pressed') !== 'true'; l.setAttribute('aria-pressed', on); simpanSetelan({ lampuChord: on }); cv.lampu = on; cv.last = {}; return; }
+      const z = e.target.closest('[data-fsz]'); if (z) { fs = Math.max(18, Math.min(72, fs + +z.dataset.fsz)); cv.tampil(null, fs); return; }
+    });
+    pg.addEventListener('dblclick', e => { const it = e.target.closest('[data-item]'); if (it) { clearTimeout(tunda); const i = +it.dataset.item; dimainkan.add(idx); muatItem(i); } });
+    function aturSisi(k) { simpanSetelan({ pgSisi: k }); $$('[data-sisi]', pg).forEach(b => b.setAttribute('aria-pressed', b.dataset.sisi === k)); $$('[data-panel]', pg).forEach(p => { p.hidden = p.dataset.panel !== k; }); pg.classList.toggle('ada-sisi', !!k); }
+    aturSisi(sisiAwal);
 
     /** Siaran posisi: tiap awal bar dan setiap ada lompat/loop/stop */
     function kirimLive(paksa) {
@@ -97,28 +131,30 @@ export const Panggung = {
       const key = [m.song_id, m.bar, m.playing, m.pre, m.nextI, m.hot, m.lbl].join('|');
       if (!paksa && key === lastSend) return; lastSend = key; live.kirim(m);
     }
-    const detak = setInterval(() => kirimLive(true), 3000);      // untuk perangkat yang baru bergabung
+    const detak = setInterval(() => kirimLive(true), 3000);
     function frame() {
       if (ctx.basi()) return; raf = requestAnimationFrame(frame);
       if (!E.song || Pemain.memuat) return;
       const i = E.info(), s = E.song;
-      kirimLive(false);
-      const key = [i.playing, i.nowI, i.beat, i.lbl, !!E.loop, E.exitReq, i.curI, !!i.pre, Math.floor(i.t)].join('|');
-      if (key !== lastKey) {
-        lastKey = key;
-        const sek = $('[data-sek]', pg), nm = i.cur ? i.cur.name : i.pre ? (i.pre.sub === 'count' ? 'Count-in' : 'A cappella') : (s.sections[i.curI] || s.sections[0]).name;
-        sek.textContent = nm; sek.classList.toggle('diam', !i.playing);
-        $('[data-dots]', pg).innerHTML = Array.from({ length: s.beats }, (_, k) => `<i class="${i.playing && k <= i.beat ? 'on' : ''}${k === 0 ? ' satu' : ''}"></i>`).join('');
-        $('[data-bb]', pg).textContent = (i.cur ? 'Bar ' + (i.bar - i.cur.start + 1) + '/' + i.cur.bars + ' · Beat ' + (i.beat + 1) + '   ' : '') + fmt(i.t) + ' / ' + fmt(i.dur);
-        const b = $('[data-berikut]', pg); b.innerHTML = i.lbl ? ic(i.hot ? 'repeat' : 'chevron-right', 'sm') + esc(i.lbl) : ''; b.classList.toggle('hot', !!i.hot);
-        const pb = $('[data-t=main]', pg); pb.innerHTML = i.playing ? ic('square', 'lg') + '<span>Stop</span><small>Spasi</small>' : ic('play', 'lg') + '<span>Main</span><small>Spasi</small>';
-        $('[data-t=loop]', pg).setAttribute('aria-pressed', !!E.loop);
-        $$('[data-sec]', pg).forEach((el, k) => { el.classList.toggle('now', k === i.nowI || (!i.playing && k === i.curI)); el.classList.toggle('loop', !!E.loop && s.sections[k].start === E.loop.start); });
-      }
-      if (mode === 'chart') cv.update(i);
+      kirimLive(false); tp.update(i); cv.update(i);
+      if (!$('[data-panel="mixer"]', pg).hidden) meter();
+      const ck = cv.chordKini(i);
+      const key = [i.playing, i.nowI, i.beat, i.lbl, !!E.loop, E.exitReq, i.curI, !!i.pre, i.bar, ck.kini, ck.berikut].join('|');
+      if (key === lastKey) return; lastKey = key;
+      const sec = i.cur || (i.pre ? null : s.sections[i.curI] || s.sections[0]), nm = i.cur ? i.cur.name : i.pre ? (i.pre.sub === 'count' ? 'Count-in' : 'A cappella') : sec.name;
+      $('[data-bag]', pg).textContent = nm; $('[data-kbag]', pg).style.setProperty('--c', sec ? warnaBagian(sec.name) : 'var(--warn)');
+      $('[data-bagsub]', pg).textContent = i.lbl ? i.lbl.replace(/^Next: /, 'Berikutnya ').replace(/ bars? left$/, ' bar lagi').replace(/ left$/, ' lagi') : (i.playing ? '' : 'Tekan Main (Spasi)');
+      $('[data-ch]', pg).textContent = ck.kini || '–'; $('[data-chnx]', pg).textContent = ck.berikut ? '→ ' + ck.berikut : '';
+      $('[data-chsub]', pg).textContent = cv.chart ? (cv.sinkron ? '' : 'Nama bagian chart belum cocok') : 'Belum ada chart';
+      const pre = s.pre || 0;
+      $('[data-bb]', pg).textContent = i.pre ? '−' + (+Setelan.countIn || 1) + '.' + (i.beat + 1) : i.cur ? nomorBar(i.bar, pre) + '.' + (Math.max(0, i.beat) + 1) : nomorBar(sec ? sec.start : 0, pre) + '.1';
+      $('[data-dots]', pg).innerHTML = Array.from({ length: s.beats }, (_, k) => `<i class="${i.playing && k <= i.beat ? 'on' : ''}${k === 0 ? ' satu' : ''}"></i>`).join('');
+      $('[data-st]', pg).textContent = E.loop ? (E.exitReq ? 'Keluar loop' : 'Loop · ' + (E.secOf(E.loop.start) || {}).name) : i.playing ? 'Main' : 'Siap';
+      $('[data-st]', pg).classList.toggle('loop', !!E.loop);
+      $('[data-stsub]', pg).textContent = ['Click ' + (Setelan.klikOn === false ? 'mati' : 'nyala'), 'Aba-aba ' + (Setelan.cues ? 'nyala' : 'mati'), Setelan.mode === 'split' ? 'Split' : 'Stereo'].join(' · ');
     }
     ctx.saatLepas(() => { cancelAnimationFrame(raf); clearInterval(detak); clearTimeout(jedaTimer); Pemain.stop(); Pemain.kendali = null; if (live) { live.kirim({ song_id: items[idx] && items[idx].song_id, playing: false, bar: 0, selesai: true }); live.tutup(); } try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { } });
-    if (!items.length) { $('[data-sek]', pg).textContent = 'Setlist kosong'; $('[data-bb]', pg).innerHTML = `<a class="btn" href="${kembali}">Kembali dan tambah lagu</a>`; return; }
+    if (!items.length) { $('[data-bag]', pg).textContent = 'Setlist kosong'; $('[data-bagsub]', pg).innerHTML = `<a href="${kembali}">Kembali dan tambah lagu</a>`; return; }
     await muatItem(idx);
     raf = requestAnimationFrame(frame);
   }

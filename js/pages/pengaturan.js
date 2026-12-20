@@ -89,7 +89,7 @@ export const Pengaturan = {
       if (e.target.closest('[data-pedalreset]')) { setelanBawaanPedal(); gambar(); toast('Shortcut kembali ke bawaan.'); return; }
       if (e.target.closest('[data-keluar]')) return keluar();
       if (e.target.closest('[data-resetdemo]')) { if (await konfirmasi('Hapus semua data demo (lagu, acara, audio) di perangkat ini?', { bahaya: true, ok: 'Hapus' })) { await DB.kosongkan(); for (const f of await Berkas.daftar()) await Berkas.hapus(f.hash); location.reload(); } return; }
-      if (e.target.closest('[data-persist]')) { const ok = await Berkas.mintaPermanen(); toast(ok ? 'Penyimpanan permanen aktif.' : 'Browser belum mengizinkan. Pasang MME sebagai aplikasi (PWA) lalu coba lagi.', ok ? 'ok' : 'bad'); penyimpanan(); return; }
+      if (e.target.closest('[data-persist]')) { const ok = await Berkas.mintaPermanen(); toast(ok ? 'Penyimpanan permanen aktif.' : 'Browser belum mengizinkan. Pasang Moelyana Music Editing sebagai aplikasi (PWA) lalu coba lagi.', ok ? 'ok' : 'bad'); penyimpanan(); return; }
       const bs = e.target.closest('[data-bersih]'); if (bs) return bersihkan(bs);
       if (e.target.closest('[data-salindiag]')) { const t = $$('[data-diag] dt', isi).map((dt, i) => dt.textContent + ': ' + $$('[data-diag] dd', isi)[i].textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('Diagnostik disalin.', 'ok'); } catch (er) { } }
     };
@@ -151,7 +151,7 @@ export const Pengaturan = {
       const n = DB.jumlahAntre();
       if (n && navigator.onLine) await Sinkron.jalan();
       const sisa = DB.jumlahAntre();
-      if (!(await konfirmasi((sisa ? '<b>' + sisa + ' perubahan belum terkirim</b> dan akan hilang. ' : '') + 'Keluar dari MME di perangkat ini? Data tim di perangkat ini dihapus; audio tetap tersimpan.', { bahaya: !!sisa, ok: 'Keluar' }))) return;
+      if (!(await konfirmasi((sisa ? '<b>' + sisa + ' perubahan belum terkirim</b> dan akan hilang. ' : '') + 'Keluar dari Moelyana Music Editing di perangkat ini? Data tim di perangkat ini dihapus; audio tetap tersimpan.', { bahaya: !!sisa, ok: 'Keluar' }))) return;
       Pemain.stop(); await Cloud.keluar(); await DB.kosongkan(); Sesi.hapus(); pergi('/masuk', true);
     }
     function diag() {

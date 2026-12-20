@@ -19,8 +19,8 @@ export const Masuk = {
     ctx.el.innerHTML = `<div class="masuk-v2">
       <div class="masuk-seni" aria-hidden="true">${svgGitar({ kelas: 'tegak' })}${svgGitar({ mendatar: true, kelas: 'datar' })}</div>
       <section class="masuk-panel" aria-labelledby="judul-masuk">
-        <div class="masuk-kepala"><h1 id="judul-masuk" class="masuk-merek">MME</h1>${svgGelombang({ mulai: 1380 })}<p class="masuk-sub">Mulyana Music Editing · masuk ke tim Anda</p></div>
-        ${DEMO ? `<div class="info">${ic('info')}<div>Aplikasi berjalan dalam <b>Mode Demo</b>: data hanya tersimpan di perangkat ini. Untuk login dan sinkron tim, isi <code>js/config.js</code>.</div></div><a class="btn utama masuk-tombol" href="#/">Buka MME</a>`
+        <div class="masuk-kepala"><h1 id="judul-masuk" class="masuk-merek">Moelyana<span>Music Editing</span></h1>${svgGelombang({ mulai: 1380 })}<p class="masuk-sub">Masuk ke tim Anda</p></div>
+        ${DEMO ? `<div class="info">${ic('info')}<div>Aplikasi berjalan dalam <b>Mode Demo</b>: data hanya tersimpan di perangkat ini. Untuk login dan sinkron tim, isi <code>js/config.js</code>.</div></div><a class="btn utama masuk-tombol" href="#/">Buka aplikasi</a>`
         : `<form class="form masuk-form" data-f novalidate>
           <div class="info bad" role="alert" data-galat ${galat ? '' : 'hidden'}>${ic('triangle-alert')}<div data-pesan>${esc(galat)}</div></div>
           <label class="f"><span>Username</span><input class="in" name="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="mis. budi" required></label>

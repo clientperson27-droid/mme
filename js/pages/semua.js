@@ -9,7 +9,7 @@ import { Tim } from './tim.js';
 import { Pengaturan } from './pengaturan.js';
 
 export default [
-  [/^\/?$/, Beranda], [/^\/masuk$/, Masuk], [/^\/lagu$/, BankLagu], [/^\/impor$/, Impor], [/^\/lagu\/([^/]+)(?:\/(arrange|mixer|chart|info))?$/, EditLagu],
+  [/^\/?$/, Beranda], [/^\/masuk$/, Masuk], [/^\/lagu$/, BankLagu], [/^\/impor$/, Impor], [/^\/lagu\/([^/]+)(?:\/(track|chart|penanda|aba|arrange|mixer|info))?$/, EditLagu],
   [/^\/acara$/, DaftarAcara], [/^\/acara\/([^/]+)$/, DetailAcara], [/^\/panggung\/([^/]+)$/, Panggung], [/^\/ikut\/([^/]+)$/, Ikut],
   [/^\/latihan$/, Latihan], [/^\/tim$/, Tim], [/^\/pengaturan$/, Pengaturan]
 ];

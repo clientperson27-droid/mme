@@ -16,7 +16,7 @@ export function makeSong(o) {
 }
 export function setSections(song, list) {
   let acc = 0; const out = [];
-  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; out.push({ name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }); acc += bars; }
+  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; const o = { name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }; if (x.cue && x.cue !== 'auto') o.cue = x.cue; if (x.klik === false) o.klik = false; out.push(o); acc += bars; }
   if (acc < song.total) out.push({ name: out.length ? 'Sisa' : 'Lagu', bars: song.total - acc, note: '', start: acc, end: song.total });
   song.sections = out; song.starts = new Set(out.map(x => x.start));
 }
@@ -125,7 +125,8 @@ export class Engine {
     if (t < now - 0.003) this.late++;
     if (it.kind === 'end') { this.endTime = t; this.nextItem = null; if (this.run) this.fadeRun(this.run, t, 1.5); return; }
     const bd = it.kind === 'pre' ? s.barLen(this.startBar) : s.barLen(it.bar), beat = bd / s.beats, sub = this.opt.sub ? s.sub : 1;
-    for (let i = 0; i < s.beats; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
+    const klik = it.kind === 'pre' || this.secOf(it.bar).klik !== false;      // click bisa dimatikan per bagian
+    if (klik) for (let i = 0; i < s.beats; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
     if (it.kind === 'pre') {
       if (it.speak === 'full') for (let i = 0; i < Math.min(4, s.beats); i++) this.cue('c' + (i + 1), t + i * beat);
       else if (it.speak === 'half') { this.cue('c1', t); if (s.beats >= 4) this.cue('c2', t + 2 * beat); }
@@ -138,7 +139,11 @@ export class Engine {
       this.spans.push({ t0: t, t1: t + bd, kind: 'song', bar: b });
       this.log.push([+t.toFixed(4), b]); if (this.log.length > 400) this.log.shift();
       const nb = this.peek(b);
-      if (this.opt.cues && nb != null && s.starts.has(nb)) { const k = cueKey(this.secOf(nb).name); if (k) this.cue(k, t); }
+      if (this.opt.cues && nb != null && s.starts.has(nb)) {
+        const k = this.cueFor(this.secOf(nb));
+        if (k === 'hitung') for (let i = 0; i < Math.min(4, s.beats); i++) this.cue('c' + (i + 1), t + i * beat);
+        else if (k) this.cue(k, t);
+      }
       this.nextItem = { kind: 'cont' };
     }
     this.nextTime = t + bd;
@@ -184,6 +189,10 @@ export class Engine {
     const s = c.createBufferSource(); s.buffer = buf; s.connect(bus); s.start(t); this.shots.push({ s, t, end: t + buf.duration });
   }
   cue(k, t) { this.shot(this.cueBufs[k], t, this.cueBus); }
+  /** Aba-aba untuk satu bagian: pilihan manual (cue) atau otomatis dari namanya. */
+  cueFor(sec) { if (!sec) return null; if (sec.cue === 'none') return null; if (sec.cue && sec.cue !== 'auto') return sec.cue; return cueKey(sec.name); }
+  /** Dengar satu aba-aba sekarang (pratinjau di editor). */
+  coba(k) { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.42; if (k === 'hitung') { for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + i * b); } else if (k) this.cue(k, t); }
   stop() {
     if (!this.playing) return;
     const p = this.pos();
@@ -249,8 +258,8 @@ export class Engine {
       else if (cur.end < s.total) { nextI = nowI + 1; lbl = 'Next: ' + S[nextI].name + ' · ' + lb + ' left'; }
       else lbl = 'Bagian terakhir · ' + lb + ' left';
     } else if (pre) { nextI = S.indexOf(this.secOf(this.startBar)); lbl = pre.sub === 'count' ? 'Count-in · mulai ' + S[nextI].name : 'A cappella · click saja'; }
-    const t = cur ? s.barT[bar] + f * s.barLen(bar) - s.barT[0] : s.barT[this.cursor] - s.barT[0];
-    return { playing: this.playing, cur, nowI, bar, f, beat, pre, nextI, hot, lbl, t, dur: s.barT[s.total] - s.barT[0], curI: !this.playing ? S.indexOf(this.secOf(this.cursor)) : -1, loop: this.loop };
+    const t = Math.max(0, cur ? s.barT[bar] + f * s.barLen(bar) : s.barT[this.cursor]);      // waktu audio sebenarnya (detik)
+    return { playing: this.playing, cur, nowI, bar, f, beat, pre, nextI, hot, lbl, t, dur: s.barT[s.total], curI: !this.playing ? S.indexOf(this.secOf(this.cursor)) : -1, loop: this.loop };
   }
 }
 

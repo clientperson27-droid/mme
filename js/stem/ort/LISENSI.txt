@@ -1,0 +1,6 @@
+onnxruntime-web 1.31.1 (ort.webgpu.bundle.min.mjs, ort-wasm-simd-threaded.asyncify.mjs/.wasm)
+Copyright (c) Microsoft Corporation. Lisensi MIT: https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+Model pemisah instrumen (diunduh saat dipakai, tidak disertakan di sini):
+HT-Demucs htdemucs_6s, Meta Platforms (facebookresearch/demucs), lisensi MIT.
+Versi ONNX untuk WebGPU: huggingface.co/kramp/htdemucs-6s-webgpu-onnx (MIT).

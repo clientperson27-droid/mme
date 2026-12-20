@@ -34,7 +34,7 @@ export async function tampil() {
   if (id !== seq) return;
   wadah.replaceChildren(el);
   if (c.h.kredit !== false && !c.h.penuh) wadah.insertAdjacentHTML('beforeend', kredit());
-  if (!c.h.penuh) { const h1 = el.querySelector('h1'); document.title = (h1 ? h1.textContent + ' · ' : '') + 'MME'; }
+  if (!c.h.penuh) { const h1 = el.querySelector('h1'); document.title = (h1 ? h1.textContent + ' · ' : '') + 'Moelyana Music Editing'; }
   if (!ctx.q._scroll) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', tampil);

@@ -15,7 +15,10 @@ function mmeHeader(t){
   if(m&&mmeIsChordLine(m[2].trim()))return{name:mmeClean(m[1]),rest:m[2].trim()};
   return null;
 }
-function mmeChordOnly(t){return{co:true,segs:t.split(/\s+/).filter(x=>mmeIsChord(x)).map(c=>({c:c.replace(/^\(|\)$/g,''),l:''}))}}
+function mmeChordOnly(t){if(/\|/.test(t))return mmeBarRow(t);return{co:true,segs:t.split(/\s+/).filter(x=>mmeIsChord(x)).map(c=>({c:c.replace(/^\(|\)$/g,''),l:''}))}}
+/* Baris bar: "| D | % | Bm A |" → satu sel per bar; % = ulang bar sebelumnya */
+function mmeBarRow(t){const cells=[];for(const part of t.split('|')){const k=part.trim().split(/\s+/).filter(Boolean);if(!k.length)continue;const ch=[];for(const x of k){if(x==='%'||/^%+$/.test(x))ch.push('%');else if(mmeIsChord(x))ch.push(x.replace(/^\(|\)$/g,''))}if(ch.length)cells.push(ch)}
+  return{co:true,bar:true,cells,segs:cells.flat().filter(c=>c!=='%').map(c=>({c,l:''}))}}
 function mmeInline(raw){
   const parts=raw.split(/\[([^\]]+)\]/),segs=[];
   if(parts[0])segs.push({c:'',l:parts[0]});
@@ -30,6 +33,16 @@ function mmeMerge(cl,ly){
   if(toks[0][0]>0)segs.push({c:'',l:L.slice(0,toks[0][0])});
   toks.forEach(([p,c],k)=>{const e=k+1<toks.length?toks[k+1][0]:L.length;segs.push({c,l:L.slice(p,e)})});
   return{segs};
+}
+/* Linimasa chord per bagian: [{pos (bar ke-, pecahan), c, li (baris), ci (urutan chord di baris)}].
+   Baris bar = 1 sel per bar. Chord di baris lain berbagi sisa bar bagian secara rata. */
+function mmeLinimasa(block,bars){
+  const L=block?block.lines:[];if(!L.length||!bars)return[];
+  let pakai=0,nLain=0;for(const l of L){if(l.bar)pakai+=l.cells.length;else nLain+=l.segs.filter(x=>x.c).length}
+  const sisa=Math.max(0,bars-pakai),per=nLain?sisa/nLain:0,ev=[];let pos=0,prev=null;
+  L.forEach((l,li)=>{if(l.bar){let ci=0;l.cells.forEach(cell=>{const n=cell.length;cell.forEach((c,j)=>{const cc=c==='%'?prev:c;if(cc)ev.push({pos:pos+j/n,c:cc,li,ci,rep:c==='%'});if(c!=='%')prev=c;ci++});pos+=1})}
+    else{let ci=0;l.segs.forEach(x=>{if(!x.c)return;ev.push({pos,c:x.c,li,ci});prev=x.c;pos+=per;ci++})}});
+  return ev.filter(e=>e.pos<bars+1e-6);
 }
 function mmeParseChart(txt){
   const out={key:null,blocks:[]},lines=String(txt||'').replace(/\r/g,'').split('\n');let cur=null;
@@ -47,6 +60,7 @@ function mmeParseChart(txt){
     const h=mmeHeader(t);
     if(h){open(h.name);if(h.rest)push(mmeChordOnly(h.rest));continue}
     if(mmeIsChordLine(t)){
+      if(/\|/.test(t)){push(mmeBarRow(t));continue}
       const nx=lines[i+1];
       if(nx!==undefined&&nx.trim()&&!mmeIsChordLine(nx.trim())&&!mmeHeader(nx.trim())&&!/\[[A-G]/.test(nx)&&!/^\{/.test(nx.trim())){push(mmeMerge(raw,nx.replace(/\t/g,'    ')));i++;continue}
       push(mmeChordOnly(t));continue;
@@ -70,4 +84,4 @@ function mmeFindBlock(chart,name){
   const c=mmeCanon(name),base=c.replace(/\s*\d+$/,''),B=chart.blocks;
   return B.find(b=>mmeCanon(b.name)===c)||B.find(b=>mmeCanon(b.name)===base)||B.find(b=>mmeCanon(b.name).replace(/\s*\d+$/,'')===base)||null;
 }
-if(typeof module!=='undefined')module.exports={mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine};
+if(typeof module!=='undefined')module.exports={mmeHeader,mmeParseChart,mmeTp,mmeTpKey,mmeUseFlat,mmeFindBlock,mmeIsChord,mmeIsChordLine,mmeLinimasa,mmeBarRow};

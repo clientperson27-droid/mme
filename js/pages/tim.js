@@ -137,14 +137,14 @@ export const Tim = {
     }
     function bagikanAkun(u, sandi, nama, baru, pesan, reset) {
       const teks = baru
-        ? 'Halo ' + (nama || u) + '! ' + (reset ? 'Sandi MME kamu sudah diganti.' : 'Akun MME kamu untuk tim "' + Sesi.namaTim() + '" sudah dibuat.') + '\nBuka: ' + linkApp() + '\nUsername: ' + u + '\nKata sandi: ' + sandi + '\nSetelah masuk, ganti sandi di Pengaturan → Akun.'
-        : 'Halo ' + (nama || u) + '! Akun MME kamu (' + u + ') sekarang juga terdaftar di tim "' + Sesi.namaTim() + '". Buka ' + linkApp() + ' dan masuk dengan sandi yang biasa kamu pakai.';
+        ? 'Halo ' + (nama || u) + '! ' + (reset ? 'Sandi Moelyana Music Editing kamu sudah diganti.' : 'Akun Moelyana Music Editing kamu untuk tim "' + Sesi.namaTim() + '" sudah dibuat.') + '\nBuka: ' + linkApp() + '\nUsername: ' + u + '\nKata sandi: ' + sandi + '\nSetelah masuk, ganti sandi di Pengaturan → Akun.'
+        : 'Halo ' + (nama || u) + '! Akun Moelyana Music Editing kamu (' + u + ') sekarang juga terdaftar di tim "' + Sesi.namaTim() + '". Buka ' + linkApp() + ' dan masuk dengan sandi yang biasa kamu pakai.';
       const d = dialog({ judul: reset ? 'Sandi baru siap' : 'Akun siap', lebar: 500, isi: `<p style="margin-top:0">${esc(pesan || '')} Kirim pesan ini ke ${esc(nama || u)}${baru ? '. Sandi ini hanya tampil sekarang' : ''}:</p><textarea class="in" readonly style="min-height:150px;font-family:var(--f-b)">${esc(teks)}</textarea>`,
         kaki: `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(teks)}" target="_blank" rel="noopener">${ic('share-2')} WhatsApp</a><button class="btn" data-salin>${ic('copy')} Salin</button><button class="btn utama" data-tutup>Selesai</button>` });
       d.el.querySelector('[data-salin]').onclick = async () => { try { await navigator.clipboard.writeText(teks); toast('Pesan disalin.', 'ok'); } catch (e) { d.el.querySelector('textarea').select(); } };
     }
     function bagikanUndangan(email) {
-      const teks = 'Halo! Kamu diundang ke tim "' + Sesi.namaTim() + '" di MME (Mulyana Music Editing). Buka ' + linkApp() + ' lalu tekan "Masuk dengan Google" memakai email ' + email + '.';
+      const teks = 'Halo! Kamu diundang ke tim "' + Sesi.namaTim() + '" di Moelyana Music Editing. Buka ' + linkApp() + ' lalu tekan "Masuk dengan Google" memakai email ' + email + '.';
       const d = dialog({ judul: 'Kirim link undangan', lebar: 500, isi: `<p>${esc(email)} sudah terdaftar. Kirim pesan ini agar ia bisa masuk:</p><textarea class="in" readonly style="min-height:110px;font-family:var(--f-b)">${esc(teks)}</textarea>`,
         kaki: `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(teks)}" target="_blank" rel="noopener">${ic('share-2')} WhatsApp</a><button class="btn" data-salin>${ic('copy')} Salin</button><button class="btn utama" data-tutup>Selesai</button>` });
       d.el.querySelector('[data-salin]').onclick = async () => { try { await navigator.clipboard.writeText(teks); toast('Pesan undangan disalin.', 'ok'); } catch (e) { d.el.querySelector('textarea').select(); } };

@@ -1,0 +1,13 @@
+{
+  "headers": [
+    { "source": "/pisah.html", "headers": [
+      { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+      { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" } ] },
+    { "source": "/pisah", "headers": [
+      { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+      { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" } ] },
+    { "source": "/js/stem/(.*)", "headers": [
+      { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" },
+      { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" } ] }
+  ]
+}

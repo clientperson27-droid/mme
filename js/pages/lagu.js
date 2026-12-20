@@ -4,24 +4,27 @@ import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
 import { Pemain } from '../core/pemain.js';
 import { makeSong, decode, mixdown, runAnalysis, ringkasAnalisis, puncak } from '../core/engine.js';
-import { esc, ukuran, uuid, sha256, extDari, namaBersih, warnaTrack, lokal, fmt, $ } from '../core/util.js';
+import { esc, ukuran, uuid, sha256, extDari, namaBersih, warnaTrack, lokal, fmt, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi } from '../core/ui.js';
 import { pergi } from '../core/router.js';
 import { laguSemua, chipAudio, teksDurasi, warnaAcak } from './bersama.js';
+import { hapusLagu } from './hapus.js';
 import { editorPeta, alatGrid, gambarGelombang, infoAnalisis } from './komponen.js';
 
 export const BankLagu = {
   id: 'lagu', nav: 'lagu',
   render(ctx) {
     const st = lokal.get('mme-bank', { q: '', tag: '', urut: 'judul' });
+    const bisa = Sesi.boleh('konten'), pilih = new Set();
     ctx.el.innerHTML = `<div class="kepala"><h1>Bank lagu<span class="hitung" data-n></span></h1><div class="aksi">${Sesi.boleh('konten') ? `<a class="btn utama" href="#/impor">${ic('upload')} Impor lagu</a><button class="btn" data-baru>${ic('plus')} Lagu tanpa audio</button>` : ''}</div></div>
       <div class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <input class="in" type="search" data-q placeholder="Cari judul, artis, tag…" value="${esc(st.q)}" style="flex:2;min-width:200px" data-bebas="1" aria-label="Cari lagu">
         <select class="in" data-tag style="flex:1;min-width:140px" aria-label="Filter tag"></select>
         <select class="in" data-urut style="flex:1;min-width:140px" aria-label="Urutkan"><option value="judul">Urut judul</option><option value="baru">Terbaru</option><option value="bpm">BPM</option><option value="kunci">Kunci</option></select></div>
-      <div data-list></div></div>`;
+      ${bisa ? `<div class="pilih-bar"><button class="btn bahaya" data-hapuspilih hidden></button></div>` : ''}<div data-list></div></div>`;
     const q = $('[data-q]', ctx.el), tag = $('[data-tag]', ctx.el), urut = $('[data-urut]', ctx.el); urut.value = st.urut;
+    const barPilih = () => { const b = $('[data-hapuspilih]', ctx.el); if (!b) return; b.hidden = !pilih.size; b.innerHTML = ic('trash-2') + ' Hapus ' + pilih.size + ' lagu'; const sa = $('[data-semua]', ctx.el); if (sa) sa.checked = !!pilih.size && pilih.size === $$('[data-pilih]', ctx.el).length; };
     const gambar = () => {
       const tags = [...new Set(laguSemua().flatMap(s => String(s.tags || '').split(',').map(x => x.trim()).filter(Boolean)))].sort();
       tag.innerHTML = '<option value="">Semua tag</option>' + tags.map(t => `<option ${t === st.tag ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -32,16 +35,24 @@ export const BankLagu = {
       if (st.urut === 'kunci') L.sort((a, b) => String(a.song_key).localeCompare(String(b.song_key)));
       $('[data-n]', ctx.el).textContent = laguSemua().length + ' lagu';
       $('[data-list]', ctx.el).innerHTML = !L.length ? `<div class="kosong"><b>${laguSemua().length ? 'Tidak ada lagu yang cocok' : 'Bank lagu masih kosong'}</b>${laguSemua().length ? 'Ubah kata kunci atau filter.' : Sesi.boleh('konten') ? 'Impor audio lagu (satu file utuh atau beberapa stem) atau buat lagu tanpa audio untuk chart & click saja.' : 'MD atau Admin tim akan menambahkan lagu.'}</div>`
-        : `<table class="tabel sembunyi-hp"><thead><tr><th style="width:18px"></th><th>Judul & artis</th><th>Kunci</th><th>BPM</th><th>Birama</th><th>Durasi</th><th>Audio</th></tr></thead><tbody>${L.map(s => `<tr class="klik" data-id="${s.id}" tabindex="0"><td><span class="warna" style="background:${esc(s.color || '#7D8693')};height:22px"></span></td><td><b>${esc(s.title)}</b><div class="mut kecil">${esc(s.artist || '–')}${s.tags ? ' · ' + esc(s.tags) : ''}</div></td><td class="num">${esc(s.song_key || '–')}</td><td class="num">${s.bpm ? Math.round(s.bpm) : '–'}</td><td class="num">${esc(s.meter || '4/4')}</td><td class="num">${teksDurasi(s)}</td><td>${chipAudio(s.id)}</td></tr>`).join('')}</tbody></table>
-          <div class="daftar sembunyi-pc">${L.map(s => `<a class="item" href="#/lagu/${s.id}"><span class="warna" style="background:${esc(s.color || '#7D8693')}"></span><span class="utama-teks"><b>${esc(s.title)}</b><small>${esc(s.artist || '–')} · ${esc(s.song_key || '–')} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'} · ${teksDurasi(s)}</small></span>${chipAudio(s.id)}</a>`).join('')}</div>`;
+        : `<table class="tabel sembunyi-hp"><thead><tr>${bisa ? `<th style="width:34px"><input type="checkbox" data-semua aria-label="Pilih semua lagu"></th>` : ''}<th style="width:18px"></th><th>Judul & artis</th><th>Kunci</th><th>BPM</th><th>Birama</th><th>Durasi</th><th>Audio</th>${bisa ? '<th style="width:48px"></th>' : ''}</tr></thead><tbody>${L.map(s => `<tr class="klik" data-id="${s.id}" tabindex="0">${bisa ? `<td><input type="checkbox" data-pilih="${s.id}" ${pilih.has(s.id) ? 'checked' : ''} aria-label="Pilih ${esc(s.title)}"></td>` : ''}<td><span class="warna" style="background:${esc(s.color || '#7D8693')};height:22px"></span></td><td><b>${esc(s.title)}</b><div class="mut kecil">${esc(s.artist || '–')}${s.tags ? ' · ' + esc(s.tags) : ''}</div></td><td class="num">${esc(s.song_key || '–')}</td><td class="num">${s.bpm ? Math.round(s.bpm) : '–'}</td><td class="num">${esc(s.meter || '4/4')}</td><td class="num">${teksDurasi(s)}</td><td>${chipAudio(s.id)}</td>${bisa ? `<td><button class="btn hantu kotak" data-hapus1="${s.id}" aria-label="Hapus ${esc(s.title)}" title="Hapus lagu">${ic('trash-2', 'sm')}</button></td>` : ''}</tr>`).join('')}</tbody></table>
+          <div class="daftar sembunyi-pc">${L.map(s => `<div class="item"><a class="item-link" href="#/lagu/${s.id}"><span class="warna" style="background:${esc(s.color || '#7D8693')}"></span><span class="utama-teks"><b>${esc(s.title)}</b><small>${esc(s.artist || '–')} · ${esc(s.song_key || '–')} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'} · ${teksDurasi(s)}</small></span>${chipAudio(s.id)}</a>${bisa ? `<button class="btn hantu kotak" data-hapus1="${s.id}" aria-label="Hapus ${esc(s.title)}">${ic('trash-2', 'sm')}</button>` : ''}</div>`).join('')}</div>`;
+      barPilih();
     };
     const simpanSt = () => lokal.set('mme-bank', st);
     q.oninput = () => { st.q = q.value; simpanSt(); gambar(); };
     tag.onchange = () => { st.tag = tag.value; simpanSt(); gambar(); };
     urut.onchange = () => { st.urut = urut.value; simpanSt(); gambar(); };
+    ctx.el.onchange = e => {
+      const c = e.target.closest('[data-pilih]'); if (c) { c.checked ? pilih.add(c.dataset.pilih) : pilih.delete(c.dataset.pilih); barPilih(); return; }
+      if (e.target.matches('[data-semua]')) { $$('[data-pilih]', ctx.el).forEach(x => { x.checked = e.target.checked; e.target.checked ? pilih.add(x.dataset.pilih) : pilih.delete(x.dataset.pilih); }); barPilih(); }
+    };
     ctx.el.onclick = async e => {
+      if (e.target.closest('[data-pilih],[data-semua]')) return;
+      const h1 = e.target.closest('[data-hapus1]'); if (h1) { e.preventDefault(); if (await hapusLagu([h1.dataset.hapus1])) { pilih.delete(h1.dataset.hapus1); gambar(); } return; }
+      if (e.target.closest('[data-hapuspilih]')) { if (await hapusLagu([...pilih])) { pilih.clear(); gambar(); } return; }
       const tr = e.target.closest('tr[data-id]'); if (tr) pergi('/lagu/' + tr.dataset.id);
-      if (e.target.closest('[data-baru]')) { const id = uuid(); await DB.simpan('songs', { id, team_id: Sesi.tim, title: 'Lagu baru', artist: '', song_key: '', bpm: 80, meter: '4/4', tags: '', color: warnaAcak(), notes: '', sections: [{ name: 'Intro', bars: 4, note: '' }, { name: 'Verse 1', bars: 8, note: '' }, { name: 'Chorus', bars: 8, note: '' }, { name: 'Outro', bars: 4, note: '' }], chart: '', beat_map: null, analysis: null, mix: null, duration: null }); pergi('/lagu/' + id + '/info'); }
+      if (e.target.closest('[data-baru]')) { const id = uuid(); await DB.simpan('songs', { id, team_id: Sesi.tim, title: 'Lagu baru', artist: '', song_key: '', bpm: 80, meter: '4/4', tags: '', color: warnaAcak(), notes: '', sections: [{ name: 'Intro', bars: 4, note: '' }, { name: 'Verse 1', bars: 8, note: '' }, { name: 'Chorus', bars: 8, note: '' }, { name: 'Outro', bars: 4, note: '' }], chart: '', beat_map: null, analysis: null, mix: null, duration: null }); pergi('/lagu/' + id + '/track'); }
     };
     ctx.el.onkeydown = e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') pergi('/lagu/' + tr.dataset.id); };
     gambar(); ctx.onData(gambar, 300);
@@ -60,7 +71,7 @@ export const Impor = {
       <div class="jatuh" data-drop><div style="font-size:0">${ic('file-audio', 'lg')}</div><b style="font:700 20px var(--f-h)">Seret file audio ke sini</b>
         <p class="mut" style="margin:0">Satu lagu utuh atau beberapa stem multitrack (MP3, WAV, M4A, OGG, FLAC). Maks 50 MB per file.</p>
         <label class="btn utama">${ic('folder-open')} Pilih file<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" multiple hidden data-file></label>
-        <p class="mut kecil" style="margin:0">Pisah satu file jadi 6 stem otomatis (MME Stem Engine) hadir di Rilis 3.</p></div>
+        <p class="mut kecil" style="margin:0">Punya satu file lagu utuh? Setelah disimpan, buka lagunya → <b>Pisahkan instrumen (AI)</b> untuk memecahnya jadi Vokal, Drum, Bass, Gitar, Keys, Lainnya.</p></div>
       <div data-hasil></div></div>`;
     const hasil = $('[data-hasil]', ctx.el), drop = $('[data-drop]', ctx.el);
     $('[data-file]', ctx.el).onchange = e => terima([...e.target.files]);

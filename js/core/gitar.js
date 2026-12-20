@@ -1,6 +1,6 @@
 /* Gitar garis + gelombang audio untuk layar masuk dan layar pembuka.
    Arah desain: panggung gelap, garis tipis presisi seperti DAW, aksen hijau "play" dari aplikasi.
-   Motif: enam senar yang dipetik lalu berubah jadi gelombang audio (MME = musik yang diolah).
+   Motif: enam senar yang dipetik lalu berubah jadi gelombang audio (musik yang diolah).
    Gerak: satu momen saja (gitar tergambar → senar dipetik → gelombang muncul), sekali per buka.
    Garis memakai stroke-dashoffset, bukan transform, karena efek "garis membentuk gitar" memang
    yang diminta; jumlahnya ±50 elemen dan hanya berjalan sekali. Gelombang memakai transform. */
@@ -51,8 +51,8 @@ export function tampilPembuka() {
   const d = document.createElement('div');
   d.id = 'pembuka'; d.className = 'pembuka';
   d.innerHTML = `<div class="pembuka-isi">${svgGitar({ mendatar: true })}
-    <div class="pembuka-merek"><b>MME</b>${svgGelombang({ mulai: 1250, n: 36 })}</div>
-    <p>Mulyana Music Editing</p></div>
+    <div class="pembuka-merek"><b>Moelyana</b><small>Music Editing</small>${svgGelombang({ mulai: 1250, n: 36 })}</div>
+    <p>Live band · tim worship · latihan</p></div>
     <button class="pembuka-lewati" type="button">Lewati</button>`;
   document.body.appendChild(d);
   const kurang = matchMedia('(prefers-reduced-motion: reduce)').matches;

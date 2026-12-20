@@ -34,10 +34,11 @@ export const Pemain = {
     const E = this.E; if (!E) return;
     E.mode = Setelan.mode; E.swap = Setelan.swap; E.route();
     E.opt = { countIn: +Setelan.countIn, acap: +Setelan.acap, cues: !!Setelan.cues, sub: !!Setelan.sub };
-    const t = this.ctx.currentTime;
-    E.master.gain.setTargetAtTime(Setelan.master / 100, t, 0.02);
-    E.clickBus.gain.setTargetAtTime(Setelan.klik / 100, t, 0.02);
-    E.cueBus.gain.setTargetAtTime(Setelan.aba / 100, t, 0.02);
+    const t = this.ctx.currentTime, jalan = this.ctx.state === 'running';
+    const atur = (g, v) => { if (jalan) g.setTargetAtTime(v, t, 0.02); else { g.cancelScheduledValues(0); g.value = v; } };   // konteks berhenti: langsung, agar tidak tertahan
+    atur(E.master.gain, Setelan.master / 100);
+    atur(E.clickBus.gain, Setelan.klikOn === false ? 0 : Setelan.klik / 100);
+    atur(E.cueBus.gain, Setelan.aba / 100);
   },
   async muatAba() {
     const lang = Setelan.bahasa === 'id' ? 'id' : 'en';
@@ -115,9 +116,10 @@ export const Pemain = {
     const b = p.f < 0.5 ? p.bar : p.bar + 1;
     if (b <= 0 || b >= s.total || s.starts.has(b)) { bus.emit('pesan', 'Sudah ada batas section di bar ini.'); return; }
     let n = 1; for (const x of s.sections) if (/^Bagian baru/.test(x.name)) n++;
-    const list = []; for (const x of s.sections) { if (b > x.start && b < x.end) { list.push({ name: x.name, bars: b - x.start, note: x.note }); list.push({ name: 'Bagian baru ' + n, bars: x.end - b, note: '' }); } else list.push({ name: x.name, bars: x.bars, note: x.note }); }
+    const salin = x => { const o = { name: x.name, bars: x.bars, note: x.note || '' }; if (x.cue) o.cue = x.cue; if (x.klik === false) o.klik = false; return o; };
+    const list = []; for (const x of s.sections) { if (b > x.start && b < x.end) { list.push(Object.assign(salin(x), { bars: b - x.start })); list.push({ name: 'Bagian baru ' + n, bars: x.end - b, note: '' }); } else list.push(salin(x)); }
     setSections(s, list);
-    await DB.simpan('songs', { id: this.laguId, sections: s.sections.map(x => ({ name: x.name, bars: x.bars, note: x.note || '' })) });
+    await DB.simpan('songs', { id: this.laguId, sections: list });
     bus.emit('peta', this.laguId);
     bus.emit('pesan', 'Section baru ditandai mulai bar ' + (b + 1) + '. Ganti namanya di Peta lagu.');
   },
@@ -129,7 +131,7 @@ export function modelLagu(row, tracks) {
   const bm = row.beat_map || {}, beats = bm.beats || beatsDari(row.meter), secs = Array.isArray(row.sections) && row.sections.length ? row.sections : null;
   let bars = 0;
   if (!bm.barT) { const bd = 60 / (+row.bpm || 90) * beats; bars = secs ? secs.reduce((a, x) => a + (+x.bars || 0), 0) : Math.max(8, Math.ceil((+row.duration || 180) / bd)); }
-  return makeSong({ id: row.id, name: row.title, bpm: +row.bpm || 90, beats, sub: bm.sub || 1, barT: bm.barT, bars, offset: 0, sections: secs || [{ name: 'Lagu', bars: bars || 999 }], tracks });
+  return makeSong({ id: row.id, name: row.title, bpm: +row.bpm || 90, beats, sub: bm.sub || 1, barT: bm.barT, bars, offset: 0, pre: bm.barT ? (bm.pre || 0) : 0, sections: secs || [{ name: 'Lagu', bars: bars || 999 }], tracks });
 }
 
 /* ---------- Shortcut keyboard & foot pedal (B8) ---------- */
@@ -148,7 +150,7 @@ document.addEventListener('keydown', e => {
   else if (aksi === 'vamp') { E.vamp(); bus.emit('transport'); }
   else if (aksi === 'berikut') { E.nav(1); bus.emit('transport'); }
   else if (aksi === 'sebelum') { E.nav(-1); bus.emit('transport'); }
-  else if (aksi === 'tandai') Pemain.tandai();
+  else if (aksi === 'tandai') { if (k.tandai) k.tandai(); else Pemain.tandai(); }
   else if (aksi === 'laguBerikut' && k.laguBerikut) k.laguBerikut();
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Pemain.E && Pemain.E.playing && !wake) Pemain.tahanLayar(); });

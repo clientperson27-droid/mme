@@ -72,4 +72,4 @@ export async function sibuk(btn, fn, label) {
   try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = h; } }
 }
 
-export const kredit = () => `<footer class="kredit">© ${new Date().getFullYear()} MME · created by <span class="by-rm"><img src="img/rm-digital-studio.png" width="26" height="16" alt=""><b>RM Digital Studio</b></span></footer>`;
+export const kredit = () => `<footer class="kredit">© ${new Date().getFullYear()} Moelyana Music Editing · created by <span class="by-rm"><img src="img/rm-digital-studio.png" width="26" height="16" alt=""><b>RM Digital Studio</b></span></footer>`;

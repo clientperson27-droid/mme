@@ -23,7 +23,7 @@ export const DB = {
         for (const [s, k] of [['outbox', 'k'], ['meta', 'k'], ['berkas', 'hash'], ['puncak', 'hash']]) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: k });
       };
       r.onsuccess = () => ok(r.result); r.onerror = () => gagal(r.error);
-      r.onblocked = () => gagal(new Error('Database lokal sedang dipakai tab lain. Tutup tab MME lain lalu muat ulang.'));
+      r.onblocked = () => gagal(new Error('Database lokal sedang dipakai tab lain. Tutup tab Moelyana Music Editing lain lalu muat ulang.'));
     });
     const t = tx(TABEL.concat('outbox'));
     const hasil = await Promise.all(TABEL.concat('outbox').map(s => req(t.objectStore(s).getAll())));

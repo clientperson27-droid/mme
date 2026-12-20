@@ -23,10 +23,11 @@ export const Ikut = {
       <div class="chart-alat" style="padding:8px 12px;margin:0;background:var(--transport);border-bottom:1px solid var(--line-soft);overflow-x:auto;flex-wrap:nowrap">
         <span class="seg" role="group" aria-label="Tampilan">${[['semua', 'Semua'], ['chord', 'Chord saja'], ['lirik', 'Lirik saja']].map(([k, t]) => `<button data-view="${k}" aria-pressed="${k === Setelan.tampil}">${t}</button>`).join('')}</span>
         <button class="btn kecil" data-as aria-pressed="${!!Setelan.autoscroll}">Auto-scroll</button>
+        <button class="btn kecil" data-lampu aria-pressed="${Setelan.lampuChord !== false}" title="Chord yang sedang berbunyi menyala">Chord light</button>
         <span class="tp" role="group" aria-label="Transpose pribadi"><button class="btn kotak kecil" data-tp="-1" aria-label="Turunkan setengah nada">${ic('minus', 'sm')}</button><output data-key class="num" style="min-width:76px">–</output><button class="btn kotak kecil" data-tp="1" aria-label="Naikkan setengah nada">${ic('plus', 'sm')}</button></span>
         <span class="tp" role="group" aria-label="Ukuran huruf"><button class="btn kotak kecil" data-fs="-2" aria-label="Perkecil huruf">A−</button><button class="btn kotak kecil" data-fs="2" aria-label="Perbesar huruf">A+</button></span></div>
       <div class="chart" data-chart style="border:0;border-radius:0"></div></div>`;
-    const ik = $('[data-ik]', ctx.el), cv = new ChartView($('[data-chart]', ik));
+    const ik = $('[data-ik]', ctx.el), cv = new ChartView($('[data-chart]', ik)); cv.lampu = Setelan.lampuChord !== false;
     const live = new Live(evId, 'ikut');
     live.onpos = msg => {
       if (msg.selesai) { m = null; status('Operator keluar dari mode panggung', false); return; }
@@ -62,6 +63,7 @@ export const Ikut = {
     }
     ik.onclick = async e => {
       const v = e.target.closest('[data-view]'); if (v) { simpanSetelan({ tampil: v.dataset.view }); $$('[data-view]', ik).forEach(x => x.setAttribute('aria-pressed', x === v)); cv.tampil(v.dataset.view); }
+      if (e.target.closest('[data-lampu]')) { const on = Setelan.lampuChord === false; simpanSetelan({ lampuChord: on }); cv.lampu = on; cv.last = {}; e.target.closest('[data-lampu]').setAttribute('aria-pressed', on); }
       if (e.target.closest('[data-as]')) { simpanSetelan({ autoscroll: !Setelan.autoscroll }); e.target.closest('[data-as]').setAttribute('aria-pressed', Setelan.autoscroll); }
       const f = e.target.closest('[data-fs]'); if (f && songId) { const n = Math.max(14, Math.min(64, (+(pref(songId) || {}).font || Setelan.fs) + +f.dataset.fs)); simpanSetelan({ fs: n }); await simpanPref({ font: n }); cv.tampil(null, n); }
       const t = e.target.closest('[data-tp]'); if (t && songId) { const p = pref(songId) || {}; await simpanPref({ transpose: Math.max(-11, Math.min(11, (+p.transpose || 0) + +t.dataset.tp)) }); muatLagu(); }

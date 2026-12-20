@@ -1,4 +1,4 @@
-/* MME — Mulyana Music Editing · titik masuk aplikasi
+/* Moelyana Music Editing · titik masuk aplikasi
    Created by RM Digital Studio */
 import { tampilPembuka } from './core/gitar.js';
 import { pasangIkon, ic } from './core/ikon.js';
@@ -7,16 +7,19 @@ import { Berkas } from './core/berkas.js';
 import { Cloud, Sinkron } from './core/cloud.js';
 import { Sesi, DEMO, sesiDemo } from './core/sesi.js';
 import { daftar, tampil, pergi } from './core/router.js';
-import { bus, esc, uuid, nowIso } from './core/util.js';
+import { bus, esc, uuid, nowIso, sha256 } from './core/util.js';
+import { gridTetap } from './core/peta.js';
 import { toast, dialog } from './core/ui.js';
 import H from './pages/semua.js';
+import { terimaHasilPisah } from './pages/pisah-hasil.js';
+import './pages/hapus.js';
 
 const NAV = [['beranda', '/', 'house', 'Beranda'], ['lagu', '/lagu', 'music', 'Lagu'], ['acara', '/acara', 'calendar-days', 'Acara'], ['latihan', '/latihan', 'headphones', 'Latihan'], ['tim', '/tim', 'users', 'Tim'], ['pengaturan', '/pengaturan', 'settings', 'Pengaturan']];
 
 function shell() {
   document.getElementById('app').innerHTML = `
   <div class="shell">
-    <nav class="rail" aria-label="Menu utama"><div class="logo" aria-label="MME">MME</div>
+    <nav class="rail" aria-label="Menu utama"><div class="logo" aria-label="Moelyana Music Editing"><b>Moelyana</b><small>Music Editing</small></div>
       ${NAV.map(([id, h, i, t]) => `<a href="#${h}" data-nav="${id}">${ic(i)}<span>${t}</span></a>`).join('')}
       <div class="isi"></div>
       <button class="sync" id="sync" title="Status sinkron">${ic('cloud', 'sm')}<span class="titik"></span><span class="t">…</span></button>
@@ -69,11 +72,11 @@ async function isiDemo() {
   L.push(['teams', { id: tim, name: 'Tim Demo', quota_mb: 1000 }]);
   L.push(['team_members', { id: uuid(), team_id: tim, email: 'demo@mme.local', name: 'Pengguna demo', role: 'admin', instrument: 'Keys', status: 'aktif' }]);
   const lagu = [
-    { title: 'Pagi Datang (contoh)', artist: 'Tim MME', song_key: 'G', bpm: 72, meter: '4/4', sections: [['Intro', 4], ['Verse 1', 8], ['Chorus', 8], ['Verse 2', 8], ['Chorus 2', 8], ['Bridge', 8], ['Chorus 3', 8], ['Outro', 4]],
+    { title: 'Pagi Datang (contoh)', artist: 'Tim contoh', song_key: 'G', bpm: 72, meter: '4/4', sections: [['Intro', 4], ['Verse 1', 8], ['Chorus', 8], ['Verse 2', 8], ['Chorus 2', 8], ['Bridge', 8], ['Chorus 3', 8], ['Outro', 4]],
       chart: '{key: G}\n[Intro]\n[G] [D] [Em] [C]\n\n[Verse 1]\n[G]Pagi datang mem[D]bawa terang\n[Em]Langkah kecil [C]mulai berjalan\n[G]Di setiap na[D]da kami berdiri\n[Em]Satu suara, [C]satu hati\n\n[Chorus]\n[C]Kami bernya[G]nyi\n[D]Bersama di [Em]sini\n[C]Biar lagu i[G]ni\n[D]Mengisi hari i[D]ni\n\n[Verse 2]\n[G]Malam turun [D]pelan perlahan\n[Em]Lampu kecil [C]tetap menyala\n[G]Kami pegang i[D]rama yang sama\n[Em]Sampai akhir [C]lagu ini\n\n[Bridge]\n[Em]Satu, dua, [C]tiga, empat\n[G]Ikuti [D]ketukan\n[Em]Tarik napas, [C]angkat suara\n[G]Sekali [D]lagi\n\n[Outro]\n[C] [D] [G] [G]' },
-    { title: 'Langkah Bersama (contoh)', artist: 'Tim MME', song_key: 'D', bpm: 118, meter: '4/4', sections: [['Intro', 4], ['Verse 1', 8], ['Pre-Chorus', 4], ['Chorus', 8], ['Verse 2', 8], ['Pre-Chorus 2', 4], ['Chorus 2', 8], ['Tag', 4]],
+    { title: 'Langkah Bersama (contoh)', artist: 'Tim contoh', song_key: 'D', bpm: 118, meter: '4/4', sections: [['Intro', 4], ['Verse 1', 8], ['Pre-Chorus', 4], ['Chorus', 8], ['Verse 2', 8], ['Pre-Chorus 2', 4], ['Chorus 2', 8], ['Tag', 4]],
       chart: '{key: D}\n[Intro]\nD  A  Bm  G\n\n[Verse 1]\nD                 A\nJalan ini kita tempuh\nBm               G\nPelan tapi tidak ragu\nD                A\nTangan saling menopang\nBm         G\nHari pun terang\n\n[Pre-Chorus]\nG          A\nSatu tujuan, satu lagu\n\n[Chorus]\nD           A\nLangkah bersama\nBm          G\nSuara yang sama\nD           A\nTak ada yang sendiri\nG      A      D\nKita satu di sini\n\n[Tag]\nG  A  D  D' },
-    { title: 'Tenang Malam (contoh)', artist: 'Tim MME', song_key: 'C', bpm: 64, meter: '6/8', sections: [['Intro', 4], ['Verse 1', 8], ['Chorus', 8], ['Outro', 4]],
+    { title: 'Tenang Malam (contoh)', artist: 'Tim contoh', song_key: 'C', bpm: 64, meter: '6/8', sections: [['Intro', 4], ['Verse 1', 8], ['Chorus', 8], ['Outro', 4]],
       chart: '{key: C}\n[Intro]\nC  F  C  G\n\n[Verse 1]\nC              F\nMalam datang perlahan\nAm             G\nAngin lembut berbisik\nC              F\nBintang kecil bersinar\nG              C\nHati pun tenang\n\n[Chorus]\nF        G       C\nTenang, tenanglah\nF        G       Am\nSemua kan baik saja\n\n[Outro]\nF  G  C  C' }
   ];
   const ids = [];
@@ -84,6 +87,24 @@ async function isiDemo() {
   L.push(['events', { id: tpl, team_id: tim, title: 'Template ibadah 3 lagu', kind: 'Ibadah', starts_at: null, location: '', notes: '', is_template: true }]);
   ids.forEach((sid, i) => { L.push(['setlist_items', { id: uuid(), team_id: tim, event_id: ev, song_id: sid, position: i, transpose: 0, tempo: 100, transition: i === 1 ? 'auto' : 'stop', gap_sec: 0, notes: i === 0 ? 'Drum masuk di verse' : '', mix: null }]); });
   await DB.simpanBanyak(L, { diam: true });
+  await isiDemoAudio(tim, ev, ids.length);
+}
+/** Opsional (APP_CONFIG.DEMO_AUDIO): satu lagu contoh beraudio agar fitur track, deteksi chord & pemisah bisa dicoba. */
+async function isiDemoAudio(tim, ev, posisi) {
+  const x = (window.APP_CONFIG || {}).DEMO_AUDIO; if (!x || !x.url) return;
+  try {
+    const r = await fetch(x.url); if (!r.ok) return;
+    const ab = await r.arrayBuffer(), hash = await sha256(ab), mime = r.headers.get('content-type') || 'audio/mpeg';
+    await Berkas.siapkan(); if (!Berkas.ada(hash)) await Berkas.simpan(hash, new Blob([ab], { type: mime }));
+    const id = uuid(), bt = 4, barT = gridTetap({ bpm: x.bpm, beats: bt, beat1: x.beat1, pre: x.pre || 0, dur: x.dur });
+    await DB.simpanBanyak([
+      ['songs', { id, team_id: tim, title: x.title, artist: x.artist || 'Tim contoh', song_key: x.key || '', bpm: x.bpm, meter: '4/4', tags: 'contoh, audio', color: '#539BF5', notes: '', chart: x.chart || '',
+        sections: (x.sections || []).map(([name, bars]) => ({ name, bars, note: '' })), beat_map: { mode: 'tetap', tetap: { bpm: x.bpm, beat1: x.beat1 }, pre: x.pre || 0, barT, beats: bt, sub: 1, grid: { down: 0, shift: 0 } },
+        analysis: null, mix: null, duration: x.dur }],
+      ['song_tracks', { id: uuid(), team_id: tim, song_id: id, name: 'Lagu', color: '#539BF5', file_hash: hash, file_ext: x.url.split('.').pop(), file_size: ab.byteLength, mime, duration: x.dur, vol: 0.85, output: 'PA', position: 0, uploaded: false }],
+      ['setlist_items', { id: uuid(), team_id: tim, event_id: ev, song_id: id, position: posisi, transpose: 0, tempo: 100, transition: 'stop', gap_sec: 0, notes: '', mix: null }]
+    ], { diam: true });
+  } catch (e) { console.warn('Lagu contoh beraudio gagal dimuat:', e.message); }
 }
 
 /* ---------- Boot ---------- */
@@ -94,14 +115,14 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(reg => {
     reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) bus.emit('pembaruan', w); }); });
   }).catch(() => { });
-  bus.on('pembaruan', w => { const d = dialog({ judul: 'Versi baru tersedia', lebar: 420, isi: '<p>Versi baru MME sudah diunduh. Muat ulang sekarang? Jangan lakukan saat lagu sedang diputar.</p>', kaki: '<button class="btn" data-tutup>Nanti</button><button class="btn utama" data-ya>Muat ulang</button>' }); d.el.querySelector('[data-ya]').onclick = () => { w.postMessage('lewati'); location.reload(); }; });
-  try { await DB.buka(); } catch (e) { document.getElementById('app').innerHTML = '<div class="masuk"><div class="kartu"><div class="merek">MME</div><div class="info bad">' + esc(e.message) + '</div></div></div>'; return; }
+  bus.on('pembaruan', w => { const d = dialog({ judul: 'Versi baru tersedia', lebar: 420, isi: '<p>Versi baru Moelyana Music Editing sudah diunduh. Muat ulang sekarang? Jangan lakukan saat lagu sedang diputar.</p>', kaki: '<button class="btn" data-tutup>Nanti</button><button class="btn utama" data-ya>Muat ulang</button>' }); d.el.querySelector('[data-ya]').onclick = () => { w.postMessage('lewati'); location.reload(); }; });
+  try { await DB.buka(); } catch (e) { document.getElementById('app').innerHTML = '<div class="masuk"><div class="kartu"><div class="merek">Moelyana Music Editing</div><div class="info bad">' + esc(e.message) + '</div></div></div>'; return; }
   await Berkas.siapkan().catch(() => { });
   for (const [pola, h] of H) daftar(pola, h);
   shell();
   if (DEMO) {
     Sesi.terapkan(sesiDemo()); await isiDemo();
-    Sinkron.kabar();
+    Sinkron.kabar(); setTimeout(terimaHasilPisah, 800);
     return tampil();
   }
   Cloud.init();
@@ -117,7 +138,7 @@ async function boot() {
     toast('Bekerja offline: ' + r.message);
   }
   if (!adaCache) { const t = sessionStorage.getItem('mme-tujuan'); sessionStorage.removeItem('mme-tujuan'); if (t && !/masuk/.test(t)) location.hash = t; else tampil(); }
-  Sinkron.mulai();
+  Sinkron.mulai(); setTimeout(terimaHasilPisah, 1500);
   Cloud.onAuth(ev => { if (ev === 'SIGNED_OUT') { Sesi.hapus(); pergi('/masuk', true); } });
   bus.on('sesi', () => Sinkron.dengar());
   bus.on('tolak', t => toast(t.length + ' perubahan ditolak server: ' + (t[0].alasan || ''), 'bad'));

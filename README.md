@@ -1,6 +1,8 @@
-# MME — Mulyana Music Editing (Rilis 1 · v1.0.1)
+# Moelyana Music Editing (v1.1.0)
 
-Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, impor & analisis beat map, multitrack + mixer, click & aba-aba ke in-ear (output split), loop/vamp tepat di bar, chord & lirik yang ikut lagu, setlist per acara, Mode panggung, sinkron tampilan antarperangkat, dan Siapkan offline.
+Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, impor & analisis beat map, multitrack + mixer, click & aba-aba ke in-ear (output split), loop/vamp tepat di bar, chord & lirik yang ikut lagu (chord light), setlist per acara, Mode Panggung, sinkron tampilan antarperangkat, Siapkan offline, dan Pisahkan instrumen (AI) langsung di browser.
+
+Halaman lagu punya 4 langkah edit: **Lagu & Track** (tempo, ketukan 1, click sebelum ketukan 1), **Chord & Lirik** (tempel & rapikan, rapikan dengan AI, cari di Google, deteksi chord dari audio), **Penanda Bagian** (tombol M, seret di garis waktu) dan **Klik & Aba-aba** per bagian.
 
 ## Isi folder ini (= isi repository GitHub)
 
@@ -8,12 +10,16 @@ Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, i
 index.html            halaman aplikasi
 manifest.webmanifest  identitas PWA
 sw.js                 service worker (aset offline; Apps Script & Supabase tidak di-cache)
+vercel.json           header COOP/COEP untuk pisah.html (CPU multi-thread di Vercel)
+pisah.html            halaman Pisahkan instrumen (AI)
 css/app.css           tampilan Studio Rack Dark
 js/config.js          ← ISI 3 nilai publik: SUPABASE_URL, SUPABASE_ANON_KEY, GAS_URL
 js/app.js             titik masuk
 js/core/              mesin audio, data lokal (IndexedDB/OPFS), sinkron, live, router, UI
-js/pages/             halaman: beranda, lagu, impor, arrange/mixer/chart/info, acara, panggung, ikut, tim, pengaturan
+js/pages/             halaman: beranda, lagu (studio 4 langkah), impor, acara, panggung, ikut, tim, pengaturan
+js/stem/              pemisah instrumen: worker HT-Demucs (onnxruntime-web, WebGPU/CPU), Ogg Opus
 js/ana.js, chart.js   analisis tempo/beat map & parser chart
+js/chord-worker.js    deteksi chord dari audio (perkiraan, per bar)
 js/ai-setup.js        modul Penyedia AI (Admin)
 js/vendor/supabase.js supabase-js 2.120 (lokal, tanpa CDN)
 fonts/ img/ audio/    Barlow, ikon, aba-aba suara (Inggris & Indonesia)
@@ -35,8 +41,8 @@ Tanpa mengisi `js/config.js`, aplikasi berjalan dalam **Mode Demo** (data contoh
 
 ## Teknologi
 
-JavaScript modul ES tanpa build step · Web Audio (penjadwal di Web Worker) · IndexedDB + OPFS · Supabase (Auth, Postgres + RLS, Storage, Realtime) · Google Apps Script (REST API tulis, kunci di Script Properties) · GitHub Pages.
+JavaScript modul ES tanpa build step · Web Audio (penjadwal di Web Worker) · IndexedDB + OPFS · Supabase (Auth, Postgres + RLS, Storage, Realtime) · Google Apps Script (REST API tulis, kunci di Script Properties) · Vercel atau GitHub Pages · onnxruntime-web 1.31 (MIT) + model HT-Demucs 6 stem (MIT, diunduh dari Hugging Face saat pertama dipakai, ±285 MB).
 
 ---
 
-© 2026 MME · created by **RM Digital Studio**
+© 2026 Moelyana Music Editing · created by **RM Digital Studio**
