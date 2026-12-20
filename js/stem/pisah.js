@@ -32,16 +32,24 @@ async function tulisAudio(hash, blob) {
 }
 
 /* ---------- 1. perangkat ---------- */
+const INTI = navigator.hardwareConcurrency || 1;
+const THREAD = crossOriginIsolated ? { hemat: Math.max(1, Math.min(4, Math.floor(INTI / 3))), penuh: Math.max(1, Math.min(8, INTI > 2 ? INTI - 2 : INTI)) } : { hemat: 1, penuh: 1 };
+$('[data-mesin]').addEventListener('change', e => { try { localStorage.setItem('mme-pisah-mesin', e.target.value); } catch (x) { } });
 async function cekPerangkat() {
   const f = []; let gpuOk = false, gpuTeks = 'Tidak ada';
   if (navigator.gpu) { try { const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (a) { const i = a.info || {}; gpuOk = true; S.gpu = [i.vendor, i.architecture, i.description].filter(Boolean).join(' · ') || 'Tersedia'; gpuTeks = S.gpu; } else gpuTeks = 'Tidak bisa dipakai saat ini'; } catch (e) { gpuTeks = 'Gagal dibaca'; } }
-  const inti = navigator.hardwareConcurrency || 1, thread = crossOriginIsolated ? Math.max(1, Math.min(8, inti > 2 ? inti - 2 : inti)) : 1;
-  f.push(['Kartu grafis (WebGPU)', gpuTeks, gpuOk], ['CPU', inti + ' inti · dipakai ' + thread + (thread > 1 ? ' thread' : ' thread (satu inti)'), thread > 1], ['RAM', navigator.deviceMemory ? (navigator.deviceMemory >= 8 ? '8 GB atau lebih' : navigator.deviceMemory + ' GB') : 'tidak diketahui', !navigator.deviceMemory || navigator.deviceMemory >= 8]);
+  const inti = navigator.hardwareConcurrency || 1, thread = THREAD.penuh;
+  const gpuTerpadu = !gpuOk || /intel|integrated|gen-\d|uhd|iris/i.test(S.gpu || ''), ramKecil = !!navigator.deviceMemory && navigator.deviceMemory < 8;
+  S.lemah = gpuTerpadu || ramKecil || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  let pilih = ''; try { pilih = localStorage.getItem('mme-pisah-mesin') || ''; } catch (e) { }
+  $('[data-mesin]').value = pilih && $('[data-mesin]').querySelector(`option[value="${pilih}"]`) ? pilih : S.lemah ? 'hemat' : 'auto';
+  f.push(['Kartu grafis (WebGPU)', gpuTeks + (gpuOk && gpuTerpadu ? ' (terpadu, memakai RAM)' : ''), gpuOk && !gpuTerpadu], ['CPU', inti + ' inti · hemat ' + THREAD.hemat + ' / penuh ' + thread + ' thread', thread > 1], ['RAM', navigator.deviceMemory ? (navigator.deviceMemory >= 8 ? '8 GB atau lebih' : navigator.deviceMemory + ' GB') : 'tidak diketahui', !navigator.deviceMemory || navigator.deviceMemory >= 8]);
   $('[data-perangkat]').innerHTML = f.map(([k, v, ok]) => `<div class="fakta ${ok ? '' : 'kurang'}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
   const saran = [];
-  if (!gpuOk && thread === 1) saran.push('Kartu grafis dan multi-thread tidak tersedia, jadi proses berjalan di satu inti CPU dan bisa sangat lama. Buka halaman ini dari situs Vercel di Chrome/Edge laptop.');
-  else if (!gpuOk) saran.push('Proses memakai CPU ' + thread + ' thread. Lagu 4 menit bisa makan 20–40 menit; biarkan tab ini terbuka.');
-  else saran.push('Kartu grafis dipakai lebih dulu. Bila berhenti di tengah jalan, mesin otomatis pindah ke CPU dan melanjutkan.');
+  if (S.lemah && thread > 1) saran.push('Perangkat ini termasuk berat untuk AI 6 track (grafis terpadu / RAM terbatas). Pakai "CPU hemat", tutup aplikasi lain, dan colok charger. Lagu 4–5 menit bisa lebih dari 30 menit; perkiraan muncul setelah 2–3 potongan.');
+  else if (!gpuOk && thread === 1) saran.push('Kartu grafis dan multi-thread tidak tersedia, jadi proses berjalan di satu inti CPU dan bisa sangat lama. Buka halaman ini dari situs Vercel di Chrome/Edge laptop.');
+  else if (!gpuOk) saran.push('Proses memakai CPU. Lagu 4 menit bisa makan 20–40 menit; biarkan tab ini terbuka.');
+  else if (!S.lemah) saran.push('Kartu grafis dipakai lebih dulu. Bila berhenti di tengah jalan, mesin otomatis pindah ke CPU dan melanjutkan.');
   if (/Android|iPhone|iPad/i.test(navigator.userAgent)) saran.push('Di HP proses ini berat dan bisa gagal karena memori. Lebih baik pakai laptop.');
   $('[data-saran]').innerHTML = `<div class="info">${ic('info')}<div>${saran.map(esc).join(' ')}</div></div>`;
 }
@@ -75,7 +83,7 @@ function buatWorker() {
   if (S.worker) return;
   S.worker = new Worker(new URL('./pemisah.worker.js', import.meta.url), { type: 'module' });
   S.worker.onmessage = e => terima(e.data);
-  S.worker.onerror = e => { selesai(); status('Mesin berhenti mendadak: ' + (e.message || 'kemungkinan memori habis') + '. Coba mesin "CPU saja" atau tutup aplikasi lain.', 'bad'); S.worker = null; S.siap = false; };
+  S.worker.onerror = e => { selesai(); status('Mesin berhenti mendadak: ' + (e.message || 'kemungkinan memori habis') + '. Coba mesin "CPU hemat" dan tutup aplikasi lain.', 'bad'); S.worker = null; S.siap = false; };
 }
 const namaMesin = () => (S.mesin === 'webgpu' ? 'kartu grafis' : 'CPU ' + (S.threads > 1 ? S.threads + ' thread' : '1 inti'));
 function terima(d) {
@@ -114,12 +122,15 @@ async function mulai() {
     S.L = L; S.R = R;
   } catch (e) { selesai(); return status('Gagal membaca audio: ' + e.message, 'bad'); }
   S.msSeg = []; S.seg = 0; S.nSeg = 0; S.tMulai = performance.now(); clearInterval(S.tik); S.tik = setInterval(tik, 1000);
+  const mode = $('[data-mesin]').value;
+  if (S.worker && S.mesinPilihan && S.mesinPilihan !== mode) { S.worker.terminate(); S.worker = null; S.siap = false; }   // ganti mode: mesin baru, memori lama dilepas
   buatWorker();
-  if (S.siap && S.mesinPilihan === $('[data-mesin]').value) return jalankan();
-  S.mesinPilihan = $('[data-mesin]').value; S.siap = false;
+  if (S.siap && S.mesinPilihan === mode) return jalankan();
+  S.mesinPilihan = mode; S.siap = false;
   status('Menyiapkan model AI…');
-  if (S.fileModel) { const b = await S.fileModel.arrayBuffer(); S.worker.postMessage({ t: 'muat', buf: b, backend: S.mesinPilihan }, [b]); }
-  else S.worker.postMessage({ t: 'muat', url: MODEL_URL, backend: S.mesinPilihan });
+  const opsi = { t: 'muat', backend: mode === 'auto' ? 'auto' : 'wasm', threads: mode === 'hemat' ? THREAD.hemat : THREAD.penuh, jedaMs: mode === 'hemat' ? 400 : mode === 'auto' ? 300 : 0 };
+  if (S.fileModel) { const b = await S.fileModel.arrayBuffer(); S.worker.postMessage(Object.assign(opsi, { buf: b }), [b]); }
+  else S.worker.postMessage(Object.assign(opsi, { url: MODEL_URL }));
 }
 function jalankan() { if (!S.L) return; const L = S.L, R = S.R; S.L = S.R = null; S.worker.postMessage({ t: 'pisah', L, R }, [L.buffer, R.buffer]); }
 $('[data-mulai]').onclick = mulai;

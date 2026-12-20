@@ -45,7 +45,7 @@
         <label class="f"><span>Track yang dipisah</span><select class="in" data-track></select></label>
         <label class="f"><span>Bagian</span><select class="in" data-bagian><option value="penuh">Lagu penuh</option><option value="cuplikan">Cuplikan 30 detik (uji cepat, tidak disimpan)</option></select></label>
       </div>
-      <label class="f"><span>Mesin</span><select class="in" data-mesin><option value="auto">Otomatis (kartu grafis, pindah ke CPU bila gagal)</option><option value="wasm">CPU saja (lebih lambat, lebih stabil)</option></select></label>
+      <label class="f"><span>Mesin</span><select class="in" data-mesin><option value="hemat">CPU hemat (laptop tetap bisa dipakai, lebih lama)</option><option value="wasm">CPU penuh (lebih cepat, laptop terasa berat)</option><option value="auto">Kartu grafis (untuk GPU NVIDIA/AMD; grafis Intel bisa membuat laptop macet)</option></select></label>
       <p class="mut kecil" data-perkiraan style="margin:0"></p>
       <div class="baris"><button class="btn utama" data-mulai disabled><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg> Mulai pisahkan</button>
         <button class="btn" data-batal hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> Batal</button>

@@ -9,7 +9,7 @@ import { OggOpus, wav16 } from './ogg.js';
 const SEG = 343980, SR = 44100, OVERLAP = 0.25, NSTEM = 6, STRIDE = Math.floor(SEG * (1 - OVERLAP));
 const STEM = [['drums', 'Drum'], ['bass', 'Bass'], ['other', 'Lainnya'], ['vocals', 'Vokal'], ['guitar', 'Gitar'], ['piano', 'Keys']];
 const CACHE = 'mme-model-stem-v1';
-let sesi = null, backend = '', batal = false, sumber = null;
+let sesi = null, backend = '', batal = false, sumber = null, jedaMs = 0;
 
 const URL_WASM = new URL('./ort/ort-wasm-simd-threaded.asyncify.wasm', import.meta.url).href;
 ort.env.wasm.wasmPaths = { mjs: new URL('./ort/ort-wasm-simd-threaded.asyncify.mjs', import.meta.url).href, wasm: URL_WASM };
@@ -128,6 +128,7 @@ async function pisah(L, R, pilihan) {
     }
     const lalu = performance.now() - t0, rataSeg = lalu / (k + 1);
     kirim({ t: 'progres', seg: k + 1, total: nSeg, msSeg: Math.round(waktu[k]), sisaMs: Math.round(rataSeg * (nSeg - k - 1)), backend, lalu: Math.round(lalu) });
+    if (jedaMs && k < nSeg - 1) await new Promise(r => setTimeout(r, jedaMs));   // beri napas ke sistem (layar, tombol Batal) di antara potongan
   }
   kirim({ t: 'catatan', pesan: 'Menyimpan hasil…' });
   const stems = [];
@@ -143,6 +144,8 @@ self.onmessage = async e => {
     if (d.t === 'muat') {
       let buf = d.buf, dariCache = !!d.dariCache;
       if (!buf) { const r = await ambilModel(d.url); buf = r.buf; dariCache = r.dariCache; sumber = { url: d.url }; } else sumber = { buf };
+      if (d.threads && self.crossOriginIsolated) ort.env.wasm.numThreads = Math.max(1, d.threads | 0);   // harus sebelum sesi pertama
+      jedaMs = Math.max(0, +d.jedaMs || 0);
       kirim({ t: 'memuat-sesi' });
       const s = await buatSesi(buf, d.backend);
       kirim(Object.assign({ t: 'siap', dariCache, ukuran: buf.byteLength, threads: ort.env.wasm.numThreads, isolasi: !!self.crossOriginIsolated }, s));
