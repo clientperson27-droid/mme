@@ -30,6 +30,7 @@ export function chipAudio(id) {
   if (st.s === 'siap') return '<span class="chip ok">' + ic('hard-drive', 'sm') + ' Di perangkat</span>';
   return '<span class="chip warn">' + ic('cloud', 'sm') + (st.s === 'sebagian' ? ' ' + st.ada + '/' + st.n : ' Belum diunduh') + '</span>';
 }
+/** Kunci untuk ditampilkan: s.song_key digeser tp semitone, mis. "F → C". */
 export function kunciTampil(s, tp) { const k = s.song_key || ''; if (!k) return '–'; if (!tp) return k; return k + ' → ' + (window.mmeTpKey ? window.mmeTpKey(k, tp) : k); }
 export const acaraSemua = () => DB.semua('events').filter(e => !e.is_template).sort((a, b) => String(a.starts_at || '9').localeCompare(String(b.starts_at || '9')));
 export const templateSemua = () => DB.semua('events').filter(e => e.is_template).sort((a, b) => String(a.title).localeCompare(String(b.title), 'id'));

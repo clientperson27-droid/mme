@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.1.2
+# Panduan Instalasi Moelyana Music Editing · v1.1.3
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,24 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.1.3 (ubah nada lagu, transpose di Panggung, panning, aba-aba bernomor)
+
+Hanya frontend; backend tidak berubah. Bisa langsung dari v1.1.1 atau v1.1.2.
+
+1. Salin **isi** folder `mme-update-v1.1.3` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.1.3"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.1.3 · server 1.1.1**.
+
+Yang baru:
+- **Nada lagu** (langkah Lagu & Track): naik/turun sampai 6 semitone. **Audio dan chord ikut**, tempo dan ketukan tidak berubah. Audio diproses sekali di perangkat (lagu 5 menit dengan 7 track: sekitar 2–3 menit di laptop), lalu tersimpan. Berlaku untuk seluruh tim.
+- **Kunci per acara**: tombol − / + di setlist acara sekarang menggeser audio juga (sebelumnya hanya chord). Tekan **Siapkan offline** sebelum acara supaya nada sudah diproses.
+- **Mode Panggung** memakai transpose, capo, dan tampilan pribadi dari panel *Tampilan di panggung*, ditambah tombol **− kunci +** dan **Capo**. Transpose ini hanya chord di layar sendiri (untuk gitaris/capo); judul Panggung memberi tahu bila chord berbeda dengan audio.
+- **Panning** (mode Stereo): slider Pan di setiap track (langkah Lagu & Track) dan di mixer Panggung untuk track, Click, dan Aba-aba. Di mode Split, pan tidak dipakai (in-ear kiri, PA kanan seperti biasa).
+- **Aba-aba bernomor**: nama bagian dengan nomor ikut diucapkan (Verse 1–4, Pre-Chorus 1–3, Chorus 1–4, Bridge 2, Instrumental 2), Inggris dan Indonesia.
+- **Gaya aba-aba "Kata + hitungan"**: "Chorus… 3, 4" (angka di ketukan setelah kata selesai). Atur di langkah Klik & Aba-aba atau Pengaturan.
+- **Suara hitungan count-in** ikut mati saat Aba-aba dimatikan, plus pilihan "Click saja".
+- **Deteksi chord** memakai stem Bass bila lagu sudah dipisah instrumen: nada dasar lebih tepat, sehingga *Samakan dengan AI* juga lebih akurat.
 
 ## Pembaruan dari v1.1.1 ke v1.1.2 (penanda bagian ikut chart, gunting bagian)
 

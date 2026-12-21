@@ -4,6 +4,7 @@ import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
 import { Cloud } from '../core/cloud.js';
 import { Pemain, beatsDari } from '../core/pemain.js';
+import { Setelan } from '../core/setelan.js';
 import { mixdown, runAnalysis, ringkasAnalisis, decode } from '../core/engine.js';
 import { gridTetap, barSebelum, aturPre, petaDariWaktu, bersihBagian, fmtPresisi, bacaPresisi } from '../core/peta.js';
 import { esc, uuid, sha256, extDari, namaBersih, warnaTrack, ukuran, debounce, $, $$ } from '../core/util.js';
@@ -12,8 +13,10 @@ import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
 import { trackLagu, statusAudio } from './bersama.js';
 import { alatGrid, infoAnalisis } from './komponen.js';
 import { bukaPemisah } from './pisah-hasil.js';
+import { nadaLagu, rapikanNada, siapkanNada, laguSiap, teksGeser, NADA_MAKS } from '../core/nada.js';
 
 const BIRAMA = ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '6/8', '9/8', '12/8'];
+export const teksPan = v => { v = Math.round(v * 100); return !v ? 'C' : (v < 0 ? 'L' : 'R') + Math.abs(v); };
 const dB = v => (v <= 0.001 ? '−∞' : ((v = 20 * Math.log10(v)) >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)) + ' dB';
 
 export const LangkahTrack = {
@@ -50,12 +53,25 @@ export const LangkahTrack = {
           </div>
           ${mode === 'rekaman' && s.analysis ? `<div class="sub-panel"><p class="mut kecil" style="margin:0 0 8px">${infoAnalisis(s.analysis, bm, so ? so.total : 0)}</p><div data-grid></div></div>` : ''}
         </section>
+
+        <section class="panel" aria-labelledby="h-nada"><div class="panel-kepala"><h3 id="h-nada">Nada lagu</h3><span class="chip" data-nadachip></span></div>
+          <p class="mut kecil">Menaikkan atau menurunkan nada ${adaAudio ? '<b>audio dan chord</b> bersama' : 'chord'}, tempo tidak berubah. Berlaku untuk seluruh tim${adaAudio ? '. Audio diproses sekali di perangkat ini (perkiraan ±' + Math.max(5, Math.round(so.tracks.reduce((x, t) => x + t.buffer.duration, 0) / 15)) + ' detik), lalu tersimpan.' : '.'}</p>
+          <div class="nada-baris" role="group" aria-label="Nada lagu">
+            <button class="btn kotak" type="button" data-nada="-1" aria-label="Turunkan setengah nada" ${S.bisa ? '' : 'disabled'}>${ic('minus')}</button>
+            <output class="nada-out" data-nadaout aria-live="polite"></output>
+            <button class="btn kotak" type="button" data-nada="1" aria-label="Naikkan setengah nada" ${S.bisa ? '' : 'disabled'}>${ic('plus')}</button>
+            <button class="btn utama" type="button" data-nadaok hidden>${ic('check')} Terapkan</button>
+            <button class="btn hantu" type="button" data-nadabatal hidden>Batal</button>
+          </div>
+          <div class="info warn kecil-info" data-nadawarn hidden>${ic('triangle-alert')}<div>Geser lebih dari 3 semitone bisa membuat suara terdengar kurang alami, paling terasa di vokal. Bila perlu, matikan track Vokal dan biarkan penyanyi tim yang bernyanyi.</div></div>
+          <div class="bilah" data-nadabar hidden><i style="width:0%"></i></div><p class="mut kecil" data-nadainfo style="margin:6px 0 0"></p>
+        </section>
       </div>
 
       <section class="panel" aria-labelledby="h-track"><div class="panel-kepala"><h3 id="h-track">Track audio <span class="hitung" data-nt></span></h3>
           <div class="aksi">${adaAudio ? `<button class="btn sorot" data-pisah title="Pisahkan lagu utuh jadi Vokal, Drum, Bass, Gitar, Keys, Lainnya">${ic('split')} Pisahkan instrumen (AI)</button>` : ''}
           <label class="btn utama">${ic('plus')} Tambah file audio<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" multiple hidden data-tambah></label></div></div>
-        <p class="mut kecil">Seret slider untuk volume. <b>In-ear</b> mengirim track ke telinga pemain (bukan PA). Perubahan mix tersimpan otomatis.</p>
+        <p class="mut kecil">Seret slider untuk volume. <b>In-ear</b> mengirim track ke telinga pemain (bukan PA). Perubahan mix tersimpan otomatis.${adaAudio ? (Setelan.mode === 'stereo' ? ' <b>Pan</b> menggeser track ke kiri/kanan (tekan dua kali = tengah).' : ' Pan kiri/kanan tiap track muncul di mode Stereo (Pengaturan → Mode output).') : ''}</p>
         <div class="track-daftar" data-tracks></div>
         <div data-unduh></div></section>
     </div>`;
@@ -134,9 +150,45 @@ export const LangkahTrack = {
     }
     const gEl = $('[data-grid]', isi); if (gEl) alatGrid(gEl, Object.assign({ beats: bm.beats || 4, sub: bm.sub || 1 }, bm.grid || {}), ubahGrid);
 
+    /* ---------- nada lagu (audio + chord) ---------- */
+    let nadaBaru = nadaLagu(s);
+    const nadaOut = $('[data-nadaout]', isi);
+    function gambarNada() {
+      const kini = nadaLagu(S.lagu()), k = S.lagu().song_key, kunci = n => (k && window.mmeTpKey ? window.mmeTpKey(k, n) : (n > 0 ? '+' + n : n ? String(n) : 'asli'));
+      nadaOut.innerHTML = (k ? '<b>' + esc(k) + '</b> → ' : '') + '<b class="besar">' + esc(kunci(nadaBaru)) + '</b><small>' + esc(teksGeser(nadaBaru)) + '</small>';
+      const beda = nadaBaru !== kini;
+      $('[data-nadaok]', isi).hidden = !beda; $('[data-nadabatal]', isi).hidden = !beda;
+      $('[data-nadawarn]', isi).hidden = Math.abs(nadaBaru) < 4 || !adaAudio;
+      const c = $('[data-nadachip]', isi); c.textContent = kini ? 'Dimainkan di ' + kunci(kini) : 'Nada asli'; c.className = 'chip' + (kini ? ' ok' : '');
+      $$('[data-nada]', isi).forEach(b => { b.disabled = !S.bisa || (+b.dataset.nada < 0 ? nadaBaru <= -NADA_MAKS : nadaBaru >= NADA_MAKS); });
+      if (!beda) $('[data-nadainfo]', isi).textContent = kini && adaAudio && !laguSiap(id, kini) ? 'Audio di nada ini belum ada di perangkat ini; akan diproses saat lagu dibuka.' : '';
+    }
+    gambarNada();
+    $$('[data-nada]', isi).forEach(b => b.onclick = () => { nadaBaru = rapikanNada(Math.max(-NADA_MAKS, Math.min(NADA_MAKS, nadaBaru + +b.dataset.nada))); gambarNada(); });
+    $('[data-nadabatal]', isi).onclick = () => { nadaBaru = nadaLagu(S.lagu()); gambarNada(); };
+    $('[data-nadaok]', isi).onclick = async e => {
+      const n = nadaBaru, b = e.currentTarget, bar = $('[data-nadabar]', isi), info = $('[data-nadainfo]', isi);
+      await sibuk(b, async () => {
+        if (n && adaAudio) {
+          const was = E.playing; if (was) Pemain.stop();
+          bar.hidden = false; const t0 = performance.now();
+          try {
+            await siapkanNada(id, n, ab => decode(E.ctx, ab), p => { bar.firstChild.style.width = Math.round((p.i - 1) / p.n * 100) + '%'; info.textContent = 'Menggeser nada ' + p.nama + ' (' + p.i + '/' + p.n + ')…'; });
+            bar.firstChild.style.width = '100%';
+          } catch (er) { bar.hidden = true; info.textContent = ''; return toast('Gagal menggeser nada: ' + er.message, 'bad'); }
+          info.textContent = 'Selesai dalam ' + Math.round((performance.now() - t0) / 1000) + ' detik.';
+        }
+        const mix = Object.assign({}, S.lagu().mix || {}); if (n) mix.nada = n; else delete mix.nada;
+        await DB.simpan('songs', { id, mix });
+        bar.hidden = true;
+        await S.muatUlang(); S.kepala(); gambarNada();
+        toast(n ? 'Lagu sekarang dimainkan ' + teksGeser(n) + '. Chord ikut berubah.' : 'Lagu kembali ke nada asli.', 'ok');
+      }, n ? 'Memproses…' : 'Menyimpan…');
+    };
+
     /* ---------- track ---------- */
     const simpanMix = debounce(async () => {
-      const mix = {}; E.tracks.forEach(t => (mix[t.id] = { vol: +t.vol.toFixed(3), mute: !!t.mute, output: t.output || 'PA' }));
+      const mix = Object.assign({}, S.lagu().mix || {}); E.tracks.forEach(t => (mix[t.id] = Object.assign({}, mix[t.id] || {}, { vol: +t.vol.toFixed(3), mute: !!t.mute, output: t.output || 'PA' }, t.pan ? { pan: +t.pan.toFixed(2) } : { pan: undefined })));
       await DB.simpan('songs', { id, mix });
       for (const t of E.tracks) { const r = DB.get('song_tracks', t.id); if (r && r.output !== t.output) await DB.simpan('song_tracks', { id: t.id, output: t.output }); }
       S.catatSig();
@@ -148,7 +200,7 @@ export const LangkahTrack = {
         const k = E.tracks.findIndex(t => t.id === r.id), t = k >= 0 ? E.tracks[k] : null, vol = t ? t.vol : (+r.vol || 0.85);
         return `<div class="trk ${t && t.mute ? 'bisu' : ''}" style="--c:${esc(r.color || '#7D8693')}" data-r="${r.id}">
           <span class="trk-nm"><b>${esc(r.name)}</b><small>${esc((r.file_ext || '').toUpperCase())} · ${ukuran(r.file_size)}${Berkas.ada(r.file_hash) ? '' : ' · belum diunduh'}${DEMO ? '' : r.uploaded ? '' : ' · menunggu unggah'}</small></span>
-          <span class="trk-vol"><input type="range" min="0" max="125" value="${Math.round(vol * 100)}" data-vol="${k}" ${t ? '' : 'disabled'} aria-label="Volume ${esc(r.name)}"><output class="num" data-db="${k}">${dB(vol)}</output></span>
+          <span class="trk-vol"><input type="range" min="0" max="125" value="${Math.round(vol * 100)}" data-vol="${k}" ${t ? '' : 'disabled'} aria-label="Volume ${esc(r.name)}"><output class="num" data-db="${k}">${dB(vol)}</output>${t && Setelan.mode === 'stereo' ? `<span class="trk-pan"><span class="mut">Pan</span><input type="range" min="-100" max="100" step="5" value="${Math.round((t.pan || 0) * 100)}" data-pan="${k}" aria-label="Pan ${esc(r.name)} (kiri–kanan)" title="Tekan dua kali untuk ke tengah"><output class="num" data-panout="${k}">${teksPan(t.pan || 0)}</output></span>` : ''}</span>
           <span class="trk-tb">${t ? `<button class="btn kecil" data-ear="${k}" aria-pressed="${t.output === 'In-ear'}" title="Kirim ke in-ear">In-ear</button><button class="ms m" data-mute="${k}" aria-pressed="${!!t.mute}" aria-label="Mute ${esc(r.name)}">M</button><button class="ms s" data-solo="${k}" aria-pressed="${!!t.solo}" aria-label="Solo ${esc(r.name)}">S</button>` : ''}
           <button class="btn hantu kotak" data-ubah="${r.id}" aria-label="Ubah nama ${esc(r.name)}">${ic('pencil', 'sm')}</button><button class="btn hantu kotak" data-hapust="${r.id}" aria-label="Hapus track ${esc(r.name)}">${ic('x', 'sm')}</button></span></div>`;
       }).join('');
@@ -157,7 +209,12 @@ export const LangkahTrack = {
     }
     gambarTrack();
     const box = $('[data-tracks]', isi);
-    box.oninput = e => { const k = e.target.dataset.vol; if (k == null) return; const t = E.tracks[+k]; t.vol = e.target.value / 100; $(`[data-db="${k}"]`, box).textContent = dB(t.vol); E.applyMix(); simpanMix(); };
+    const aturPan = (k, v) => { E.setPan(+k, v); const o = $(`[data-panout="${k}"]`, box); if (o) o.textContent = teksPan(E.tracks[+k].pan); simpanMix(); };
+    box.oninput = e => {
+      if (e.target.dataset.pan != null) return aturPan(e.target.dataset.pan, e.target.value / 100);
+      const k = e.target.dataset.vol; if (k == null) return; const t = E.tracks[+k]; t.vol = e.target.value / 100; $(`[data-db="${k}"]`, box).textContent = dB(t.vol); E.applyMix(); simpanMix();
+    };
+    box.ondblclick = e => { const p = e.target.closest('[data-pan]'); if (p) { p.value = 0; aturPan(p.dataset.pan, 0); } };
     box.onclick = async e => {
       const ear = e.target.closest('[data-ear]'), m = e.target.closest('[data-mute]'), so2 = e.target.closest('[data-solo]');
       if (ear) { const k = +ear.dataset.ear, t = E.tracks[k], on = t.output !== 'In-ear'; E.setOutput(k, on ? 'In-ear' : 'PA'); ear.setAttribute('aria-pressed', on); simpanMix(); return; }
@@ -176,7 +233,7 @@ export const LangkahTrack = {
       }
       S.pesan(''); S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang();
     };
-    S.saatData = () => { gambarTrack(); return 'tahan'; };
+    S.saatData = () => { gambarTrack(); if ($('[data-nadaok]', isi).hidden) nadaBaru = nadaLagu(S.lagu()); gambarNada(); return 'tahan'; };
   }
 };
 

@@ -162,6 +162,7 @@ button.item{width:100%;border:0;background:none;text-align:left;cursor:pointer;f
 .strip .meter i{position:absolute;left:0;right:0;bottom:0;height:100%;background:var(--play);transform-origin:bottom;transform:scaleY(0)}
 .strip .meter i.clip{background:var(--rec-hi)}
 .strip .db{font:600 13px/1 var(--f-h);color:var(--mut)}
+.strip .pan-st{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}.strip .pan-st input{width:100%;accent-color:var(--loop)}.strip .pan-st output{font:600 11px/1 var(--f-h);color:var(--mut)}
 .strip.ear{--c:var(--t-click)}.strip.master{--c:var(--ink)}
 
 /* ---------- Chart ---------- */
@@ -413,7 +414,7 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .trk{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,1.5fr) auto;gap:12px;align-items:center;padding:8px 10px;border-radius:var(--r-sm);background:var(--stage);border:1px solid var(--line-soft);border-left:4px solid var(--c)}
 .trk.bisu{opacity:.55}
 .trk-nm{min-width:0}.trk-nm b{display:block;font:700 16px/1.15 var(--f-h);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trk-nm small{color:var(--mut);font-size:12.5px}
-.trk-vol{display:flex;align-items:center;gap:8px}.trk-vol input{flex:1;min-width:0;accent-color:var(--warn)}.trk-vol output{width:64px;text-align:right;font:600 13px/1 var(--f-h);color:var(--mut)}
+.trk-vol{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.trk-pan{display:flex;align-items:center;gap:8px;flex-basis:100%;font-size:12px}.trk-pan input{flex:1;min-width:0;accent-color:var(--loop)}.trk-pan output{width:40px;text-align:right;font:600 12px/1 var(--f-h);color:var(--mut)}.trk-vol input{flex:1;min-width:0;accent-color:var(--warn)}.trk-vol output{width:64px;text-align:right;font:600 13px/1 var(--f-h);color:var(--mut)}
 .trk-tb{display:flex;align-items:center;gap:4px}
 .trk-tb .btn.kecil{min-height:32px;padding:0 10px;font-size:13px}
 
@@ -500,6 +501,8 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .pg2.ada-sisi .pg-badan{grid-template-columns:minmax(0,1fr) minmax(300px,30%)}
 .pg-chart{display:flex;flex-direction:column;min-height:0;gap:8px}
 .pg-chart-alat{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pg-chart-alat .pesan{margin:0 0 0 8px}
+.nada-baris{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px}.nada-out{display:inline-flex;align-items:baseline;gap:6px;min-width:150px;justify-content:center;font:600 16px/1.2 var(--f-h)}.nada-out .besar{font-size:24px;color:var(--play)}.nada-out small{font:500 12px/1 var(--f-b);color:var(--mut);margin-left:4px}
+.kunci-pg{min-width:44px;text-align:center;font:700 16px/1 var(--f-h)}.capo-pg{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2);font-size:14px}.capo-pg .in{width:64px;min-height:36px;padding:4px 24px 4px 10px}
 .pg-chartview{flex:1;min-height:0}
 .pg-panel{background:var(--transport);border:1px solid var(--line-soft);border-radius:var(--r);padding:10px 12px;overflow:auto;min-height:0}
 .pg-panel .panel-kepala{margin-bottom:6px}

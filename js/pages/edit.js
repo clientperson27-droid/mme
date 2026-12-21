@@ -7,9 +7,10 @@ import { Pemain } from '../core/pemain.js';
 import { pasangTransport } from '../core/transport.js';
 import { esc, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
+import { nadaLagu, teksGeser } from '../core/nada.js';
 import { toast } from '../core/ui.js';
 import { pergi } from '../core/router.js';
-import { lagu, trackLagu } from './bersama.js';
+import { lagu, trackLagu, kunciTampil } from './bersama.js';
 import { hapusLagu } from './hapus.js';
 import { LangkahTrack } from './langkah-track.js';
 import { LangkahChart } from './langkah-chart.js';
@@ -67,7 +68,7 @@ export const EditLagu = {
       async muatUlang() { const was = E.playing; if (was) Pemain.stop(); Pemain.laguId = null; await muat(); tp.gambarPeta(S.song); kepala(); return was; },
       pergiLangkah: k => pilihLangkah(k)
     };
-    function kepala() { const s = lagu(id); if (!s) return; $('[data-judul]', ctx.el).textContent = s.title + (s.artist ? ' — ' + s.artist : ''); $('[data-meta]', ctx.el).textContent = [s.song_key ? 'Kunci ' + s.song_key : 'Kunci –', s.bpm ? (+s.bpm).toFixed(s.bpm % 1 ? 1 : 0) + ' BPM' : '', s.meter || '4/4', trackLagu(id).length + ' track'].filter(Boolean).join(' · '); }
+    function kepala() { const s = lagu(id); if (!s) return; $('[data-judul]', ctx.el).textContent = s.title + (s.artist ? ' — ' + s.artist : ''); $('[data-meta]', ctx.el).textContent = [s.song_key ? 'Kunci ' + kunciTampil(s, nadaLagu(s)) : (nadaLagu(s) ? 'Nada ' + teksGeser(nadaLagu(s)) : 'Kunci –'), s.bpm ? (+s.bpm).toFixed(s.bpm % 1 ? 1 : 0) + ' BPM' : '', s.meter || '4/4', trackLagu(id).length + ' track'].filter(Boolean).join(' · '); }
     const trkSig = () => trackLagu(id).map(t => t.id + (Berkas.ada(t.file_hash) ? '+' : '-')).sort().join();
     let trkMuat = '';
     async function muat() {

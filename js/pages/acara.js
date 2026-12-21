@@ -7,6 +7,9 @@ import { esc, uuid, tglPanjang, tglPendek, ukuran, lokal, $, $$ } from '../core/
 import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
 import { pergi } from '../core/router.js';
+import { nadaAudio, nadaLagu, siapkanNada, laguSiap } from '../core/nada.js';
+import { Pemain } from '../core/pemain.js';
+import { decode } from '../core/engine.js';
 import { lagu, setlist, acaraSemua, templateSemua, statusAudio, trackLagu, pilihLagu, formAcara, duplikatAcara, kunciTampil, teksDurasi, durasiLagu } from './bersama.js';
 
 export const DaftarAcara = {
@@ -52,7 +55,7 @@ export const DetailAcara = {
           ${sl.map((x, i) => { const s = lagu(x.song_id); if (!s) return ''; return `<div class="r" data-i="${i}" data-id="${x.id}">
             ${bisa ? `<button class="pegangan" data-geser aria-label="Pindahkan ${esc(s.title)} (panah atas/bawah)">${ic('grip-vertical')}</button>` : '<span></span>'}<span class="no num">${String(i + 1).padStart(2, '0')}</span>
             <a href="#/lagu/${s.id}" style="color:inherit;text-decoration:none;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</b><small class="mut">${esc(s.artist || '–')} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'} · ${teksDurasi(s)}${x.notes ? ' · ' + esc(x.notes) : ''}</small></a>
-            <span class="tp">${bisa ? `<button class="btn kotak kecil" data-tp="-1" aria-label="Turunkan kunci">${ic('minus', 'sm')}</button>` : ''}<output title="Transpose chord untuk acara ini">${esc(kunciTampil(s, x.transpose || 0))}${x.transpose ? ' (' + (x.transpose > 0 ? '+' : '') + x.transpose + ')' : ''}</output>${bisa ? `<button class="btn kotak kecil" data-tp="1" aria-label="Naikkan kunci">${ic('plus', 'sm')}</button>` : ''}</span>
+            <span class="tp">${bisa ? `<button class="btn kotak kecil" data-tp="-1" aria-label="Turunkan kunci">${ic('minus', 'sm')}</button>` : ''}<output title="Kunci lagu di acara ini: audio dan chord ikut">${esc(kunciTampil(s, nadaAudio(s, x.transpose)))}${x.transpose ? ' (' + (x.transpose > 0 ? '+' : '') + x.transpose + ')' : ''}</output>${bisa ? `<button class="btn kotak kecil" data-tp="1" aria-label="Naikkan kunci">${ic('plus', 'sm')}</button>` : ''}</span>
             <span class="tr">${bisa ? `<select class="in" data-tr style="min-height:36px;padding:4px 26px 4px 8px;font-size:14px" aria-label="Transisi setelah lagu ini">${TRANSISI.map(([k, t]) => `<option value="${k}" ${x.transition === k ? 'selected' : ''}>${t}${k === 'gap' && x.transition === 'gap' ? ' ' + (x.gap_sec || 0) + ' dtk' : ''}</option>`).join('')}</select>` : esc((TRANSISI.find(t => t[0] === x.transition) || TRANSISI[0])[1])}</span>
             <span class="ct">${bisa ? `<input class="in" data-ct value="${esc(x.notes || '')}" maxlength="200" placeholder="Catatan" style="min-height:36px;font-size:14px" aria-label="Catatan untuk ${esc(s.title)}">` : esc(x.notes || '')}</span>
             ${bisa ? `<button class="btn hantu kotak" data-hapus aria-label="Hapus ${esc(s.title)} dari setlist">${ic('x', 'sm')}</button>` : '<span></span>'}</div>`; }).join('')}</div>`
@@ -62,11 +65,11 @@ export const DetailAcara = {
       if (bisa) pasangSeret();
     };
     function panelOffline(sl) {
-      const rows = sl.map((x, i) => { const s = lagu(x.song_id), st = statusAudio(x.song_id); return { i, s, st }; }).filter(r => r.s);
-      const total = rows.reduce((a, r) => a + r.st.ukuran, 0), siap = rows.every(r => ['siap', 'tanpa'].includes(r.st.s));
+      const rows = sl.map((x, i) => { const s = lagu(x.song_id), st = statusAudio(x.song_id), n = s ? nadaAudio(s, x.transpose) : 0; return { i, s, st, nadaOk: !s || laguSiap(x.song_id, n) }; }).filter(r => r.s);
+      const total = rows.reduce((a, r) => a + r.st.ukuran, 0), siap = rows.every(r => ['siap', 'tanpa'].includes(r.st.s) && r.nadaOk);
       return `<section class="panel" data-off><div class="panel-kepala"><h3>${siap ? '<span class="ok">' + ic('circle-check') + '</span> ' : ''}Siapkan offline</h3><span class="num mut">${ukuran(total)}</span><button class="btn kecil ${siap ? '' : 'utama'}" data-siapkan>${ic('download', 'sm')} ${siap ? 'Cek lagi' : 'Siapkan offline'}</button></div>
         <p class="mut kecil">Audio, chart, click, dan aba-aba disimpan di perangkat ini agar acara tetap jalan tanpa internet (mode pesawat).</p>
-        <div class="daftar">${rows.map(r => `<div class="item" data-o="${r.s.id}"><span class="num dim" style="width:24px">${String(r.i + 1).padStart(2, '0')}</span><span class="utama-teks"><b>${esc(r.s.title)}</b><small>${r.st.s === 'tanpa' ? 'Tanpa audio (chart & click saja)' : r.st.ada + '/' + r.st.n + ' track · ' + ukuran(r.st.ukuran)}</small></span>
+        <div class="daftar">${rows.map(r => `<div class="item" data-o="${r.s.id}"><span class="num dim" style="width:24px">${String(r.i + 1).padStart(2, '0')}</span><span class="utama-teks"><b>${esc(r.s.title)}</b><small>${r.st.s === 'tanpa' ? 'Tanpa audio (chart & click saja)' : r.st.ada + '/' + r.st.n + ' track · ' + ukuran(r.st.ukuran) + (r.nadaOk ? '' : ' · nada belum diproses')}</small></span>
           <span style="width:120px"><div class="bilah"><i style="width:${r.st.s === 'tanpa' ? 100 : Math.round(r.st.ada / r.st.n * 100)}%"></i></div></span><span class="kecil num" style="width:44px;text-align:right">${r.st.s === 'tanpa' ? '–' : Math.round(r.st.ada / r.st.n * 100) + '%'}</span></div>`).join('')}</div></section>`;
     }
     async function siapkanOffline(btn) {
@@ -78,6 +81,16 @@ export const DetailAcara = {
           // cek isi: file ada dan ukurannya sesuai catatan
           for (const t of trackLagu(x.song_id).filter(t => t.file_hash && Berkas.ada(t.file_hash))) { const b = await Berkas.ambil(t.file_hash); if (!b || (t.file_size && b.size !== +t.file_size)) { await Berkas.hapus(t.file_hash); gagal++; } }
           gambar();
+        }
+        // nada yang digeser (nada lagu / kunci acara): proses sekarang supaya di panggung tidak menunggu
+        const perluNada = sl.filter(x => nadaAudio(lagu(x.song_id), x.transpose) && !laguSiap(x.song_id, nadaAudio(lagu(x.song_id), x.transpose)));
+        if (perluNada.length) {
+          const E = await Pemain.siapkan();
+          for (const [k, x] of perluNada.entries()) {
+            const s = lagu(x.song_id);
+            try { await siapkanNada(x.song_id, nadaAudio(s, x.transpose), ab => decode(E.ctx, ab), p => { btn.lastChild.textContent = ' Nada ' + (k + 1) + '/' + perluNada.length + ': ' + p.nama + '…'; }); }
+            catch (e) { gagal++; toast(s.title + ': ' + e.message, 'bad'); }
+          }
         }
         try { await fetch('audio/cues-en.json'); await fetch('audio/cues-id.json'); } catch (e) { }
         const p = await Berkas.mintaPermanen();
@@ -106,7 +119,7 @@ export const DetailAcara = {
       const ev = DB.get('events', id); if (!ev) return;
       if (e.target.closest('[data-tambah]')) { const sl = setlist(id), ids = await pilihLagu('Tambah lagu ke setlist', sl.map(x => x.song_id)); if (ids.length) { await DB.simpanBanyak(ids.map((sid, k) => ['setlist_items', { id: uuid(), team_id: Sesi.tim, event_id: id, song_id: sid, position: sl.length + k, transpose: 0, tempo: 100, transition: 'stop', gap_sec: 0, notes: '', mix: null }])); gambar(); } }
       const r = e.target.closest('.r[data-id]');
-      const tp = e.target.closest('[data-tp]'); if (tp && r) { const x = DB.get('setlist_items', r.dataset.id); await DB.simpan('setlist_items', { id: x.id, transpose: Math.max(-11, Math.min(11, (x.transpose || 0) + +tp.dataset.tp)) }); gambar(); }
+      const tp = e.target.closest('[data-tp]'); if (tp && r) { const x = DB.get('setlist_items', r.dataset.id), s0 = lagu(x.song_id), n = Math.max(-6 - nadaLagu(s0), Math.min(6 - nadaLagu(s0), (x.transpose || 0) + +tp.dataset.tp)); await DB.simpan('setlist_items', { id: x.id, transpose: n }); gambar(); if (n && trackLagu(x.song_id).length && !DetailAcara._infoNada) { DetailAcara._infoNada = true; toast('Audio lagu ini ikut digeser nadanya saat dimainkan. Tekan "Siapkan offline" supaya prosesnya selesai sebelum acara.'); } }
       if (e.target.closest('[data-hapus]') && r) { await DB.hapus('setlist_items', r.dataset.id); await simpanUrut(setlist(id)); gambar(); }
       const sp = e.target.closest('[data-siapkan]'); if (sp) siapkanOffline(sp);
       if (e.target.closest('[data-menu]')) menu(ev);

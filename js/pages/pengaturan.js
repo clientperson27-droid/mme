@@ -8,9 +8,10 @@ import { Pemain } from '../core/pemain.js';
 import { Setelan, simpanSetelan, AKSI_PEDAL, setelanBawaanPedal, pakaiMono } from '../core/setelan.js';
 import { esc, ukuran, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
+import { nadaAudio, namaNada } from '../core/nada.js';
 import { toast, sibuk, konfirmasi, dialog } from '../core/ui.js';
 import { pergi } from '../core/router.js';
-import { acaraSemua, setlist, trackLagu } from './bersama.js';
+import { acaraSemua, setlist, trackLagu, lagu } from './bersama.js';
 
 const BAG = [['output', 'Output & audio', 'speaker'], ['click', 'Click & aba-aba', 'timer'], ['pedal', 'Pedal & shortcut', 'keyboard'], ['tampil', 'Tampilan', 'type'], ['simpan', 'Penyimpanan offline', 'hard-drive'], ['ai', 'Penyedia AI', 'wand-sparkles'], ['akun', 'Akun', 'users'], ['diag', 'Diagnostik', 'zap']];
 const namaTombol = k => k === ' ' ? 'Spasi' : k.replace(/^arrow/, 'Panah ').replace('pagedown', 'Page Down').replace('pageup', 'Page Up').replace(/^(.)$/, c => c.toUpperCase());
@@ -38,9 +39,11 @@ export const Pengaturan = {
           ${baris('Volume master', '', slider('master', Setelan.master, 0, 100, 'Volume master'))}
           ${baris('Hemat memori', 'Audio diubah ke mono agar 6 track muat di HP RAM 4 GB. Otomatis: aktif bila RAM ≤ 4 GB' + (navigator.deviceMemory ? ' (perangkat ini ±' + navigator.deviceMemory + ' GB)' : '') + '.', seg('hemat', [['auto', 'Otomatis'], ['on', 'Aktif'], ['off', 'Mati']], Setelan.hemat))}`),
         panel('click', 'Click & aba-aba', `${baris('Count-in', 'Bar click sebelum lagu mulai', seg('countIn', [[0, 'Mati'], [1, '1 bar'], [2, '2 bar']], Setelan.countIn))}
+          ${baris('Suara hitungan', 'Suara "one, two, three, four" di bar count-in. Ikut mati bila Aba-aba suara dimatikan.', seg('hitungSuara', [['true', 'Click + suara'], ['false', 'Click saja']], String(Setelan.hitungSuara !== false)))}
           ${baris('Click Before 1', 'Bar click tambahan saat mulai dari awal (untuk intro a cappella)', seg('acap', [[0, 'Mati'], [1, '1 bar'], [2, '2 bar']], Setelan.acap))}
           ${baris('Ketukan kecil', 'Click 1/8 atau triol bila lagu memakainya', saklar('sub', Setelan.sub, 'Ketukan kecil'))}
           ${baris('Aba-aba suara', 'Nama section diucapkan di in-ear 1 bar sebelum section dimulai', saklar('cues', Setelan.cues, 'Aba-aba suara'))}
+          ${baris('Gaya aba-aba', 'Kata saja: "Chorus". Kata + hitungan: "Chorus… 3, 4" (angka di ketukan setelah katanya selesai).', seg('gayaAba', [['kata', 'Kata saja'], ['katahitung', 'Kata + hitungan']], Setelan.gayaAba === 'katahitung' ? 'katahitung' : 'kata'))}
           ${baris('Bahasa aba-aba', 'Inggris: "Verse, Chorus". Indonesia: "Bait, Reff" (suara sintetis). Rekam suara MD sendiri di Rilis 2.', seg('bahasa', [['en', 'Inggris'], ['id', 'Indonesia']], Setelan.bahasa))}
           ${baris('Volume click', '', slider('klik', Setelan.klik, 0, 100, 'Volume click'))}
           ${baris('Volume aba-aba', '', slider('aba', Setelan.aba, 0, 100, 'Volume aba-aba'))}
@@ -82,7 +85,7 @@ export const Pengaturan = {
     });
     isi.onclick = async e => {
       const sg = e.target.closest('[data-seg] [data-v]');
-      if (sg) { const nama = sg.closest('[data-seg]').dataset.seg, v = sg.dataset.v, num = ['countIn', 'acap'].includes(nama); terapkan({ [nama]: num ? +v : v }); $$('[data-v]', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', b === sg)); if (nama === 'bahasa' && Pemain.E) Pemain.muatAba().then(() => toast('Aba-aba bahasa ' + (v === 'id' ? 'Indonesia' : 'Inggris') + ' dimuat.')); if (nama === 'hemat') toast('Berlaku saat lagu dibuka berikutnya.'); return; }
+      if (sg) { const nama = sg.closest('[data-seg]').dataset.seg, v = sg.dataset.v, num = ['countIn', 'acap'].includes(nama); terapkan({ [nama]: num ? +v : nama === 'hitungSuara' ? v === 'true' : v }); $$('[data-v]', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', b === sg)); if (nama === 'bahasa' && Pemain.E) Pemain.muatAba().then(() => toast('Aba-aba bahasa ' + (v === 'id' ? 'Indonesia' : 'Inggris') + ' dimuat.')); if (nama === 'hemat') toast('Berlaku saat lagu dibuka berikutnya.'); return; }
       const tes = e.target.closest('[data-tes]'); if (tes) return tesSisi(tes.dataset.tes);
       if (e.target.closest('[data-contoh]')) return contoh();
       const pd = e.target.closest('[data-pedal]'); if (pd) return tangkapPedal(pd.dataset.pedal);
@@ -129,7 +132,7 @@ export const Pengaturan = {
     }
     function hashAcaraMendatang() {
       const kini = Date.now() - 6 * 3600e3, set = new Set();
-      for (const ev of acaraSemua().filter(e => !e.starts_at || Date.parse(e.starts_at) >= kini)) for (const x of setlist(ev.id)) for (const t of trackLagu(x.song_id)) set.add(t.file_hash);
+      for (const ev of acaraSemua().filter(e => !e.starts_at || Date.parse(e.starts_at) >= kini)) for (const x of setlist(ev.id)) { const n = nadaAudio(lagu(x.song_id), x.transpose); for (const t of trackLagu(x.song_id)) { set.add(t.file_hash); if (n) set.add(namaNada(t.file_hash, n)); } }
       for (const t of DB.semua('song_tracks')) if (!t.uploaded) set.add(t.file_hash);       // belum terunggah: jangan dihapus
       return set;
     }

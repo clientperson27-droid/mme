@@ -1,4 +1,6 @@
-/* Deteksi chord dari audio (Web Worker). Masukan: audio mono 22,05 kHz + waktu ketukan + ketukan per bar.
+/* Deteksi chord dari audio (Web Worker). Masukan: audio mono 22,05 kHz + waktu ketukan + ketukan per bar,
+   dan (bila lagu sudah dipisah instrumen) sinyal stem Bass terpisah: nada dasar diambil dari Bass yang bersih
+   (tidak tercampur nada rendah keyboard/gitar) dan diberi bobot lebih besar.
    Cara kerja: spektrum → penekanan nada panjang (median waktu, meredam drum) → chroma 12 nada + chroma bass
    → rata-rata per ketukan → cocokkan 24 chord mayor/minor (+ bonus nada dasar & kunci lagu) → Viterbi agar tidak loncat-loncat
    → ringkas per bar (1 atau 2 chord per bar). Hasilnya perkiraan dan tetap perlu dicek telinga. */
@@ -15,7 +17,8 @@ function fft(re, im) {
 }
 const med = (a) => { const b = Float32Array.from(a).sort(); return b[b.length >> 1]; };
 
-function deteksi(x, sr, beatT, beatsPerBar) {
+function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
+  const adaBass = !!(bassSinyal && bassSinyal.length);
   const N = 4096, HOP = 1024, nb = N / 2, win = new Float32Array(N);
   for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
   // peta bin → kelas nada (C2..C7) dan bass (E1..C4)
@@ -23,7 +26,7 @@ function deteksi(x, sr, beatT, beatsPerBar) {
   for (let k = 1; k < nb; k++) { const f = k * sr / N, p = 69 + 12 * Math.log2(f / 440), pc = ((Math.round(p) % 12) + 12) % 12, dev = Math.abs(p - Math.round(p)); if (f >= 65 && f <= 2100 && dev < 0.4) { pcBin[k] = pc; wBin[k] = 1 - dev; } }
   for (let k = 1; k < nb; k++) { const f = k * srB / N, p = 69 + 12 * Math.log2(f / 440), dev = Math.abs(p - Math.round(p)); if (f >= 38 && f <= 140 && dev < 0.35) bassBin[k] = ((Math.round(p) % 12) + 12) % 12; }
   // sinyal bass: saring lolos-bawah sederhana lalu ambil tiap 4 sampel
-  const xb = new Float32Array(Math.ceil(x.length / D)); { let a1 = 0, a2 = 0; const al = 1 - Math.exp(-2 * Math.PI * 300 / sr); for (let i = 0; i < x.length; i++) { a1 += al * (x[i] - a1); a2 += al * (a1 - a2); if (i % D === 0) xb[i / D] = a2; } }
+  const xb = new Float32Array(Math.ceil(x.length / D)); { const src = adaBass ? bassSinyal : x; let a1 = 0, a2 = 0; const al = 1 - Math.exp(-2 * Math.PI * 300 / sr); for (let i = 0; i < src.length && i < x.length; i++) { a1 += al * (src[i] - a1); a2 += al * (a1 - a2); if (i % D === 0) xb[i / D] = a2; } }
   const nF = Math.max(1, Math.floor((x.length - N) / HOP) + 1), M = 7, ring = [], re = new Float32Array(N), im = new Float32Array(N);
   const chroma = new Float32Array(nF * 12), bass = new Float32Array(nF * 12), rms = new Float32Array(nF);
   const col = new Float32Array(M);
@@ -69,7 +72,7 @@ function deteksi(x, sr, beatT, beatsPerBar) {
     for (let r = 0; r < 12; r++) for (let m = 0; m < 2; m++) {
       const T = TPL[r * 2 + m], t3 = (r + (m ? 3 : 4)) % 12, t5 = (r + 7) % 12; let s = 0;
       for (let j = 0; j < 12; j++) s += cz[j] / nz * T[j];
-      if (bmax > 0) { const br = bs[r] / bmax; s += 0.22 * br * Math.min(1, bJelas * 3); if (broot !== r && (broot === t3 || broot === t5)) s += 0.02; }
+      if (bmax > 0) { const br = bs[r] / bmax; s += (adaBass ? 1.0 * br * Math.min(1, bJelas * 6) : 0.22 * br * Math.min(1, bJelas * 3)); if (broot !== r && (broot === t3 || broot === t5)) s += 0.02; }
       emit[b * S + r * 2 + m] = s;
     }
     emit[b * S + 24] = BE[b] / maxE < 0.04 ? 0.9 : -0.5;              // N = tidak ada chord (hening)
@@ -115,7 +118,7 @@ function deteksi(x, sr, beatT, beatsPerBar) {
 }
 
 onmessage = e => {
-  try { const d = e.data; postMessage({ ok: true, hasil: deteksi(d.x, d.sr, d.beatT, d.beatsPerBar || 4) }); }
+  try { const d = e.data; postMessage({ ok: true, hasil: deteksi(d.x, d.sr, d.beatT, d.beatsPerBar || 4, d.xb || null) }); }
   catch (err) { postMessage({ ok: false, m: err.message || String(err) }); }
 };
 if (typeof module !== 'undefined') module.exports = { deteksi };

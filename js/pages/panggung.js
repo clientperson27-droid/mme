@@ -1,5 +1,6 @@
 /* Mode panggung (Perform): kartu Bagian · Chord · Bar·Beat · Status, chart besar dengan chord menyala,
-   panel setlist (NOW/NEXT, klik = berikutnya, klik dua kali = buka sekarang), mixer vertikal, bilah transport, tombol Panik. */
+   panel setlist (NOW/NEXT, klik = berikutnya, klik dua kali = buka sekarang), mixer vertikal, bilah transport, tombol Panik.
+   Chord memakai transpose setlist + transpose & capo pribadi (sama dengan panel "Tampilan di panggung" di Chord & Lirik). */
 import { Sesi } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { Pemain } from '../core/pemain.js';
@@ -8,10 +9,11 @@ import { ChartView } from '../core/chartview.js';
 import { pasangTransport } from '../core/transport.js';
 import { warnaBagian, nomorBar } from '../core/peta.js';
 import { Live } from '../core/live.js';
-import { esc, $, $$ } from '../core/util.js';
+import { esc, $, $$, uuid } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast } from '../core/ui.js';
-import { lagu, setlist, kunciTampil } from './bersama.js';
+import { lagu, setlist, kunciTampil, pref } from './bersama.js';
+import { nadaAudio, teksGeser } from '../core/nada.js';
 
 export const Panggung = {
   id: 'panggung', nav: 'acara', penuh: true,
@@ -38,7 +40,10 @@ export const Panggung = {
         <div class="kartu-pg"><span class="lbl">Bar · Beat</span><b class="nilai num" data-bb>–</b><span class="dots" data-dots></span></div>
         <div class="kartu-pg sembunyi-hp"><span class="lbl">Status</span><b class="sedang" data-st>Siap</b><small data-stsub></small></div></div>
       <div class="pg-badan">
-        <section class="pg-chart"><div class="pg-chart-alat"><button class="btn kecil tg-btn" data-lampu aria-pressed="${Setelan.lampuChord !== false}">Chord light</button><span class="tp" role="group" aria-label="Ukuran huruf"><button class="btn kotak kecil" data-fsz="-2" aria-label="Perkecil huruf">A−</button><button class="btn kotak kecil" data-fsz="2" aria-label="Perbesar huruf">A+</button></span><p class="pesan" data-pesan role="status"></p></div>
+        <section class="pg-chart"><div class="pg-chart-alat"><button class="btn kecil tg-btn" data-lampu aria-pressed="${Setelan.lampuChord !== false}">Chord light</button><span class="tp" role="group" aria-label="Ukuran huruf"><button class="btn kotak kecil" data-fsz="-2" aria-label="Perkecil huruf">A−</button><button class="btn kotak kecil" data-fsz="2" aria-label="Perbesar huruf">A+</button></span>
+          <span class="tp" role="group" aria-label="Transpose chord"><button class="btn kotak kecil" data-tpz="-1" aria-label="Turunkan chord setengah nada" title="Turunkan chord ½ nada">−</button><b class="kunci-pg num" data-kunci title="Kunci chord yang tampil">–</b><button class="btn kotak kecil" data-tpz="1" aria-label="Naikkan chord setengah nada" title="Naikkan chord ½ nada">+</button></span>
+          <label class="capo-pg">Capo <select class="in" data-capo aria-label="Capo">${[0, 1, 2, 3, 4, 5, 6, 7].map(n => `<option>${n}</option>`).join('')}</select></label>
+          <p class="pesan" data-pesan role="status"></p></div>
           <div class="chart pg-chartview" data-chart></div></section>
         <aside class="pg-panel" data-panel="mixer" ${sisiAwal === 'mixer' ? '' : 'hidden'}><div class="panel-kepala"><span class="label">Mixer</span><button class="btn hantu kotak kecil" data-tutupsisi aria-label="Tutup mixer">${ic('x', 'sm')}</button></div><div class="mixer pg-mixer" data-mix></div></aside>
         <aside class="pg-panel" data-panel="setlist" ${sisiAwal === 'setlist' ? '' : 'hidden'}><div class="panel-kepala"><span class="label">Setlist <span class="mut" data-n></span></span><button class="btn hantu kotak kecil" data-tutupsisi aria-label="Tutup setlist">${ic('x', 'sm')}</button></div>
@@ -61,29 +66,51 @@ export const Panggung = {
       Pemain.stop();
       history.replaceState(null, '', '#/panggung/' + evId + '?' + (ev ? 'i=' + idx : 'lagu=' + it.song_id));
       $('[data-judul]', pg).textContent = s.title + (s.artist ? ' — ' + s.artist : '');
-      $('[data-sub]', pg).textContent = [ev ? 'Lagu ' + (idx + 1) + ' dari ' + items.length : 'Lagu', 'Kunci ' + kunciTampil(s, it.transpose || 0), s.bpm ? Math.round(s.bpm) + ' BPM' : '', s.meter || '4/4'].filter(Boolean).join(' · ');
+      tulisSub();
       gambarSetlist();
-      try { await Pemain.muat(it.song_id, { mix: it.mix || null, simpan: items[idx + 1] ? [items[idx + 1].song_id] : [] }); pesan(E.song.tracks.length ? '' : 'Tanpa audio: click & aba-aba saja.'); }
+      try { await Pemain.muat(it.song_id, { mix: it.mix || null, nada: tpAudio(it), simpan: items[idx + 1] ? [items[idx + 1].song_id] : [] }); pesan(E.song.tracks.length ? '' : 'Tanpa audio: click & aba-aba saja.'); }
       catch (e) { pesan(e.message); toast(e.message, 'bad'); return; }
       tp.gambarPeta(E.song); gambarMix(); setChart(); lastKey = ''; kirimLive(true);
-      if (items[idx + 1]) setTimeout(() => Pemain.siapkanLatar(items[idx + 1].song_id), 1500);
+      if (items[idx + 1]) setTimeout(() => Pemain.siapkanLatar(items[idx + 1].song_id, tpAudio(items[idx + 1])), 1500);
       if (opsi.main) Pemain.main();
     }
-    function setChart() { const it = items[idx], s = lagu(it.song_id); cv.set({ teks: s.chart || '', sections: E.song.sections, tp: it.transpose || 0, fs, autoscroll: true, kosong: 'Lagu ini belum punya chart. Isi di halaman lagu → Chord & Lirik.' }); }
+    /** Transpose total = transpose lagu di setlist acara + transpose pribadi (Chord & Lirik / di sini). Capo & tampilan pribadi. */
+    const tpAudio = x => nadaAudio(lagu(x.song_id), x.transpose);                        // nada audio = nada lagu + transpose setlist
+    const tpTotal = x => tpAudio(x) + (+(pref(x.song_id) || {}).transpose || 0);       // chord = nada audio + transpose pribadi
+    function tulisSub() {
+      const it = items[idx], s = lagu(it.song_id), n = tpTotal(it), na = tpAudio(it), p = pref(it.song_id) || {};
+      const adaAudio = !!(s.duration || (E.song && E.song.tracks.length)), kAudio = s.song_key && window.mmeTpKey ? window.mmeTpKey(s.song_key, na) : teksGeser(na);
+      const audio = adaAudio && n !== na ? ' (chord pribadi; audio di ' + kAudio + ')' : '';
+      $('[data-sub]', pg).textContent = [ev ? 'Lagu ' + (idx + 1) + ' dari ' + items.length : 'Lagu', 'Kunci ' + kunciTampil(s, n) + audio, +p.capo ? 'Capo ' + p.capo : '', s.bpm ? Math.round(s.bpm) + ' BPM' : '', s.meter || '4/4'].filter(Boolean).join(' · ');
+      const k = $('[data-kunci]', pg); if (k) k.textContent = s.song_key ? (window.mmeTpKey ? window.mmeTpKey(s.song_key, n) : s.song_key) : (n > 0 ? '+' + n : String(n));
+      const c = $('[data-capo]', pg); if (c) c.value = String(+p.capo || 0);
+    }
+    function setChart() { const it = items[idx], s = lagu(it.song_id), p = pref(it.song_id) || {}; cv.set({ teks: s.chart || '', sections: E.song.sections, tp: tpTotal(it), capo: +p.capo || 0, view: p.view || Setelan.tampil || 'semua', fs, autoscroll: true, kosong: 'Lagu ini belum punya chart. Isi di halaman lagu → Chord & Lirik.' }); }
+    async function simpanPref(songId, ubah) {
+      const p0 = pref(songId);
+      await DB.simpan('user_song_prefs', Object.assign({ id: p0 ? p0.id : uuid(), team_id: Sesi.tim, email: Sesi.email, song_id: songId, transpose: 0, capo: 0, font: 0, view: 'semua', notes: '' }, p0 || {}, ubah));
+    }
     function gambarSetlist() {
       $('[data-n]', pg).textContent = '· ' + items.length + ' lagu';
-      $('[data-setlist]', pg).innerHTML = items.map((x, i) => { const s = lagu(x.song_id); return `<button class="sl-item ${i === idx ? 'aktif' : ''} ${i === antre ? 'antre' : ''}" data-item="${i}"><span class="no">${dimainkan.has(i) && i !== idx ? ic('check', 'sm') : String(i + 1).padStart(2, '0')}</span><span class="t"><b>${esc(s.title)}</b><small>${esc(kunciTampil(s, x.transpose || 0))} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'}${x.transition === 'auto' ? ' · lanjut otomatis' : x.transition === 'gap' ? ' · jeda ' + (x.gap_sec || 0) + ' dtk' : ''}</small></span>${i === idx ? '<span class="chip ok">NOW</span>' : i === (antre != null ? antre : idx + 1) ? '<span class="chip warn-chip">NEXT</span>' : ''}</button>`; }).join('');
+      $('[data-setlist]', pg).innerHTML = items.map((x, i) => { const s = lagu(x.song_id); return `<button class="sl-item ${i === idx ? 'aktif' : ''} ${i === antre ? 'antre' : ''}" data-item="${i}"><span class="no">${dimainkan.has(i) && i !== idx ? ic('check', 'sm') : String(i + 1).padStart(2, '0')}</span><span class="t"><b>${esc(s.title)}</b><small>${esc(kunciTampil(s, tpTotal(x)))} · ${s.bpm ? Math.round(s.bpm) + ' BPM' : '–'}${x.transition === 'auto' ? ' · lanjut otomatis' : x.transition === 'gap' ? ' · jeda ' + (x.gap_sec || 0) + ' dtk' : ''}</small></span>${i === idx ? '<span class="chip ok">NOW</span>' : i === (antre != null ? antre : idx + 1) ? '<span class="chip warn-chip">NEXT</span>' : ''}</button>`; }).join('');
     }
     function gambarMix() {
-      const strip = (k, nama, warna, vol, out, mute, solo, kelas) => `<div class="strip ${kelas || ''}" style="--c:${warna}" data-s="${k}"><div class="nm" title="${esc(nama)}">${esc(nama)}</div>
+      const stereo = Setelan.mode === 'stereo', tPan = v => { v = Math.round(v); return !v ? 'C' : (v < 0 ? 'L' : 'R') + Math.abs(v); };
+      const panEl = (k, v) => stereo && v != null ? `<label class="pan-st" title="Pan kiri–kanan (tekan dua kali = tengah)"><input type="range" min="-100" max="100" step="5" value="${Math.round(v)}" data-pv="${k}" aria-label="Pan"><output data-po="${k}">${tPan(v)}</output></label>` : '';
+      const strip = (k, nama, warna, vol, out, mute, solo, kelas, pan) => `<div class="strip ${kelas || ''}" style="--c:${warna}" data-s="${k}"><div class="nm" title="${esc(nama)}">${esc(nama)}</div>
         ${out != null ? `<button class="btn kecil" data-ear="${k}" aria-pressed="${out === 'In-ear'}" style="min-height:30px;padding:0 8px;font-size:12px">In-ear</button>` : `<span class="rt">${kelas === 'master' ? 'Semua' : 'In-ear'}</span>`}
         <div style="display:flex;gap:4px"><button class="ms m" data-m="${k}" aria-pressed="${!!mute}" aria-label="Mute ${esc(nama)}">M</button>${solo != null ? `<button class="ms s" data-so="${k}" aria-pressed="${!!solo}" aria-label="Solo ${esc(nama)}">S</button>` : ''}</div>
-        <div class="fader"><input class="vr" type="range" min="0" max="100" value="${Math.round(vol)}" data-v="${k}" aria-label="Volume ${esc(nama)}"><div class="meter"><i data-mt="${k}"></i></div></div><span class="db" data-db="${k}">${Math.round(vol)}</span></div>`;
-      $('[data-mix]', pg).innerHTML = E.tracks.map((t, k) => strip(k, t.name, t.color || '#7D8693', t.vol * 100, t.output || 'PA', t.mute, t.solo)).join('')
-        + strip('klik', 'Click', 'var(--t-click)', Setelan.klik, null, Setelan.klikOn === false, null, 'ear') + strip('aba', 'Aba-aba', 'var(--t-click)', Setelan.aba, null, !Setelan.cues, null, 'ear') + strip('master', 'Master', 'var(--ink)', Setelan.master, null, false, null, 'master');
+        <div class="fader"><input class="vr" type="range" min="0" max="100" value="${Math.round(vol)}" data-v="${k}" aria-label="Volume ${esc(nama)}"><div class="meter"><i data-mt="${k}"></i></div></div><span class="db" data-db="${k}">${Math.round(vol)}</span>${panEl(k, pan)}</div>`;
+      $('[data-mix]', pg).innerHTML = E.tracks.map((t, k) => strip(k, t.name, t.color || '#7D8693', t.vol * 100, t.output || 'PA', t.mute, t.solo, '', (t.pan || 0) * 100)).join('')
+        + strip('klik', 'Click', 'var(--t-click)', Setelan.klik, null, Setelan.klikOn === false, null, 'ear', +Setelan.panKlik || 0) + strip('aba', 'Aba-aba', 'var(--t-click)', Setelan.aba, null, !Setelan.cues, null, 'ear', +Setelan.panAba || 0) + strip('master', 'Master', 'var(--ink)', Setelan.master, null, false, null, 'master');
     }
     const mix = $('[data-mix]', pg);
-    mix.oninput = e => { const k = e.target.dataset.v; if (k == null) return; const v = +e.target.value; $(`[data-db="${k}"]`, mix).textContent = v; if (k === 'klik' || k === 'aba' || k === 'master') { simpanSetelan({ [k]: v }); Pemain.terapkanSetelan(); } else { E.tracks[+k].vol = v / 100; E.applyMix(); } };
+    const aturPan = (k, v) => {
+      const o = $(`[data-po="${k}"]`, mix); if (o) o.textContent = !v ? 'C' : (v < 0 ? 'L' : 'R') + Math.abs(v);
+      if (k === 'klik' || k === 'aba') { simpanSetelan({ [k === 'klik' ? 'panKlik' : 'panAba']: v }); Pemain.terapkanSetelan(); } else E.setPan(+k, v / 100);
+    };
+    mix.ondblclick = e => { const p = e.target.closest('[data-pv]'); if (p) { p.value = 0; aturPan(p.dataset.pv, 0); } };
+    mix.oninput = e => { if (e.target.dataset.pv != null) return aturPan(e.target.dataset.pv, Math.round(+e.target.value)); const k = e.target.dataset.v; if (k == null) return; const v = +e.target.value; $(`[data-db="${k}"]`, mix).textContent = v; if (k === 'klik' || k === 'aba' || k === 'master') { simpanSetelan({ [k]: v }); Pemain.terapkanSetelan(); } else { E.tracks[+k].vol = v / 100; E.applyMix(); } };
     mix.onclick = e => {
       const ear = e.target.closest('[data-ear]'); if (ear) { const k = +ear.dataset.ear, on = E.tracks[k].output !== 'In-ear'; E.setOutput(k, on ? 'In-ear' : 'PA'); ear.setAttribute('aria-pressed', on); return; }
       const b = e.target.closest('[data-m],[data-so]'); if (!b) return; const k = b.dataset.m || b.dataset.so, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on);
@@ -108,7 +135,7 @@ export const Panggung = {
       else muatItem(n);
     });
     let tunda = 0;
-    pg.addEventListener('click', e => {
+    pg.addEventListener('click', async e => {
       const it = e.target.closest('[data-item]');
       if (it) { const i = +it.dataset.item; clearTimeout(tunda); tunda = setTimeout(() => { if (i === idx) return; if (!E.playing) { dimainkan.add(idx); muatItem(i); } else { antre = antre === i ? null : i; gambarSetlist(); toast(antre === i ? '"' + lagu(items[i].song_id).title + '" dimainkan berikutnya.' : 'Antrean dibatalkan.'); } }, 230); return; }
       const pd = e.target.closest('[data-pindah]'); if (pd) { const n = idx + +pd.dataset.pindah; if (n >= 0 && n < items.length) { dimainkan.add(idx); muatItem(n); } return; }
@@ -118,6 +145,17 @@ export const Panggung = {
       if (e.target.closest('[data-panik]')) { clearTimeout(jedaTimer); jedaTimer = null; Pemain.stop(); try { E.master.gain.cancelScheduledValues(E.ctx.currentTime); E.master.gain.setValueAtTime(0, E.ctx.currentTime); E.master.gain.setTargetAtTime(Setelan.master / 100, E.ctx.currentTime + 0.4, 0.05); } catch (er) { } lastKey = ''; kirimLive(true); toast('Semua bunyi dihentikan.'); return; }
       const l = e.target.closest('[data-lampu]'); if (l) { const on = l.getAttribute('aria-pressed') !== 'true'; l.setAttribute('aria-pressed', on); simpanSetelan({ lampuChord: on }); cv.lampu = on; cv.last = {}; return; }
       const z = e.target.closest('[data-fsz]'); if (z) { fs = Math.max(18, Math.min(72, fs + +z.dataset.fsz)); cv.tampil(null, fs); return; }
+      const t = e.target.closest('[data-tpz]');
+      if (t && items.length) {
+        const it = items[idx], s = lagu(it.song_id), p = pref(it.song_id) || {}, n = Math.max(-11, Math.min(11, (+p.transpose || 0) + +t.dataset.tpz));
+        await simpanPref(it.song_id, { transpose: n }); setChart(); tulisSub(); gambarSetlist();
+        if (n && E.song && E.song.tracks.length && !Panggung._infoTp) { Panggung._infoTp = true; toast('Ini hanya mengubah chord di layar Anda; audio tidak ikut. Untuk mengubah nada lagu (audio + chord), pakai "Nada lagu" di langkah Lagu & Track. Untuk gitar, pakai Capo.'); }
+        return;
+      }
+    });
+    pg.addEventListener('change', async e => {
+      const c = e.target.closest('[data-capo]'); if (!c || !items.length) return;
+      await simpanPref(items[idx].song_id, { capo: +c.value || 0 }); setChart(); tulisSub();
     });
     pg.addEventListener('dblclick', e => { const it = e.target.closest('[data-item]'); if (it) { clearTimeout(tunda); const i = +it.dataset.item; dimainkan.add(idx); muatItem(i); } });
     function aturSisi(k) { simpanSetelan({ pgSisi: k }); $$('[data-sisi]', pg).forEach(b => b.setAttribute('aria-pressed', b.dataset.sisi === k)); $$('[data-panel]', pg).forEach(p => { p.hidden = p.dataset.panel !== k; }); pg.classList.toggle('ada-sisi', !!k); }

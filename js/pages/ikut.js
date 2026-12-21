@@ -9,6 +9,7 @@ import { esc, uuid, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { dialog } from '../core/ui.js';
 import { lagu, setlist, pref } from './bersama.js';
+import { nadaAudio } from '../core/nada.js';
 
 export const Ikut = {
   id: 'ikut', nav: 'acara', penuh: true,
@@ -39,7 +40,7 @@ export const Ikut = {
     function muatLagu() {
       const s = lagu(songId); if (!s) return;
       model = modelLagu(s, []);
-      const p = pref(songId) || {}, tp = tpSetlist + (+p.transpose || 0);
+      const p = pref(songId) || {}, tp = nadaAudio(s, tpSetlist) + (+p.transpose || 0);     // nada lagu + setlist + pribadi
       $('[data-judul]', ik).textContent = s.title;
       $('[data-key]', ik).textContent = s.song_key ? 'Kunci ' + window.mmeTpKey(s.song_key, tp) : (tp ? (tp > 0 ? '+' : '') + tp : 'Kunci –');
       cv.set({ teks: s.chart || '', sections: model.sections, tp, capo: +p.capo || 0, view: Setelan.tampil, fs: +p.font || Setelan.fs, kosong: 'Lagu ini belum punya chart.' });

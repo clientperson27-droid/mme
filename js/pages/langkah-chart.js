@@ -13,6 +13,7 @@ import { esc, uuid, debounce, bus, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
 import { pref } from './bersama.js';
+import { nadaLagu, teksGeser } from '../core/nada.js';
 
 export const LangkahChart = {
   render(S) {
@@ -39,15 +40,16 @@ export const LangkahChart = {
             <button class="btn kecil tg-btn" data-lampu aria-pressed="${Setelan.lampuChord !== false}" title="Chord yang sedang berbunyi menyala">Chord light</button>
             <span class="tp" role="group" aria-label="Ukuran huruf"><button class="btn kotak kecil" data-fs="-2" aria-label="Perkecil huruf">A−</button><button class="btn kotak kecil" data-fs="2" aria-label="Perbesar huruf">A+</button></span></div>
           <div class="chart" data-chart></div>
-          <p class="mut kecil" style="margin:8px 0 0">Transpose, capo, tampilan, dan ukuran huruf ini pribadi untuk Anda. Transpose hanya untuk chord; audio tetap di nada asli.</p></section></div>`;
+          <p class="mut kecil" style="margin:8px 0 0">Transpose, capo, tampilan, dan ukuran huruf ini pribadi untuk Anda. Transpose di sini hanya mengubah chord di layar Anda (audio tidak ikut). Untuk mengubah nada lagu (audio + chord untuk seluruh tim), pakai <b>Nada lagu</b> di langkah Lagu &amp; Track.${nadaLagu(s) ? ' Nada lagu sekarang: ' + teksGeser(nadaLagu(s)) + '.' : ''}</p></section></div>`;
     const cv = new ChartView($('[data-chart]', isi)); cv.lampu = Setelan.lampuChord !== false;
     const ta = $('[data-teks]', isi);
     const secs = () => (S.song ? S.song.sections : (S.lagu().sections || []));
     const P = () => pref(id) || {};
-    const kunciTeks = n => { const k = S.lagu().song_key; return k ? window.mmeTpKey(k, n) : (n > 0 ? '+' + n : n || '±0'); };
+    const nl = () => nadaLagu(S.lagu());                                 // nada lagu (audio + chord, langkah 1)
+    const kunciTeks = n => { const k = S.lagu().song_key, t = nl() + n; return k ? window.mmeTpKey(k, t) : (t > 0 ? '+' + t : t || '±0'); };
     $('[data-key]', isi).textContent = kunciTeks(tp0);
     function setC(teks) {
-      cv.set({ teks, sections: secs(), tp: +P().transpose || 0, capo: +P().capo || 0, view: P().view || view, fs: +P().font || fs, kosong: bisa ? 'Tempel chord & lirik di kolom Tulis, atau pakai Tempel & rapikan.' : 'MD atau Admin belum menambahkan chart.' });
+      cv.set({ teks, sections: secs(), tp: nl() + (+P().transpose || 0), capo: +P().capo || 0, view: P().view || view, fs: +P().font || fs, kosong: bisa ? 'Tempel chord & lirik di kolom Tulis, atau pakai Tempel & rapikan.' : 'MD atau Admin belum menambahkan chart.' });
       const ci = $('[data-cinfo]', isi); if (ci) ci.textContent = cv.chart ? (cv.sinkron ? cv.cocok + ' dari ' + secs().length + ' bagian punya chord dan ikut lagu.' : 'Nama bagian belum cocok dengan peta lagu (langkah 3).') + (cv.chart.key ? ' Kunci: ' + cv.chart.key + '.' : '') + (bisa && bedaDenganChart(teks) ? ' Panjang bagian di chart beda dengan penanda lagu: tekan "Penanda ikut chart".' : '') : '';
     }
     function bedaDenganChart(teks) {             // chart sudah lengkap dengan baris bar, tetapi penanda lagu belum sama
@@ -206,11 +208,14 @@ tak tempuh sewelas ewu kilometer</pre>
       const so = S.song;
       const harmoni = E.tracks.filter(t => !/drum|perkusi|percus|vokal|vocal|voc|click|klik|guide|cue/i.test(t.name) && !t.mute);
       const pakai = harmoni.length && harmoni.length < E.tracks.length ? harmoni : E.tracks;
-      S.pesan('Mendeteksi chord dari ' + (pakai === E.tracks ? 'audio lagu' : pakai.map(t => t.name).join(', ')) + '…');
-      const mono = await mixdown(pakai.map(t => t.buffer)), beatT = [];
+      // stem Bass terpisah: nada dasar dari Bass yang bersih, harmoni dari stem lain (lebih tepat untuk lagu hasil pisah instrumen)
+      const bass = pakai.filter(t => /bass|bas\b/i.test(t.name)), lain = pakai.filter(t => !bass.includes(t));
+      const pisahBass = bass.length && lain.length;
+      S.pesan('Mendeteksi chord dari ' + (pakai === E.tracks ? 'audio lagu' : pakai.map(t => t.name).join(', ') + (pisahBass ? ' (nada dasar dari ' + bass.map(t => t.name).join(', ') + ')' : '')) + '…');
+      const mono = await mixdown(pakai.map(t => t.buffer)), monoB = pisahBass ? await mixdown(bass.map(t => t.buffer)) : null, beatT = [];
       for (let i = 0; i < so.total; i++) { const len = so.barLen(i); for (let j = 0; j < so.beats; j++) beatT.push(so.barT[i] + j * len / so.beats); }
       beatT.push(so.barT[so.total]);
-      return await new Promise((ok, no) => { const w = new Worker('js/chord-worker.js'); w.onmessage = ev => { w.terminate(); ev.data.ok ? ok(ev.data.hasil) : no(new Error(ev.data.m)); }; w.onerror = er => { w.terminate(); no(new Error(er.message || 'worker gagal')); }; const x = new Float32Array(mono.data); w.postMessage({ x, sr: mono.sr, beatT: Float64Array.from(beatT), beatsPerBar: so.beats }, [x.buffer]); });
+      return await new Promise((ok, no) => { const w = new Worker('js/chord-worker.js'); w.onmessage = ev => { w.terminate(); ev.data.ok ? ok(ev.data.hasil) : no(new Error(ev.data.m)); }; w.onerror = er => { w.terminate(); no(new Error(er.message || 'worker gagal')); }; const x = new Float32Array(mono.data), xb = monoB && monoB.sr === mono.sr ? new Float32Array(monoB.data) : null; w.postMessage({ x, xb, sr: mono.sr, beatT: Float64Array.from(beatT), beatsPerBar: so.beats }, xb ? [x.buffer, xb.buffer] : [x.buffer]); });
     }
     async function deteksiChord(b) {
       const so = S.song; if (!so || !E.tracks.length) return toast('Butuh audio lagu (langkah 1) untuk mendeteksi chord.', 'bad');
