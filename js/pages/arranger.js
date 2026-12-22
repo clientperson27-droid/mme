@@ -53,7 +53,7 @@ export function pasangArranger(wadah, S, o) {
   /* ---------- kepala track ---------- */
   function gambarKepala() {
     kiri.innerHTML = `<div class="arr-pojok" style="height:${ATAS}px"><span class="mut">${T().length} track</span></div>` + T().map((t, k) => `<div class="arr-h" data-k="${k}" style="--c:${esc(t.color || '#7D8693')};height:${RH()}px"><b class="nm" title="${esc(t.name)}">${esc(t.name)}</b>
-      <span class="tb"><button class="ms m" type="button" data-am="${k}" aria-label="Mute ${esc(t.name)}">M</button><button class="ms s" type="button" data-as="${k}" aria-label="Solo ${esc(t.name)}">S</button><button class="ms eq" type="button" data-ae="${k}" aria-label="EQ ${esc(t.name)}">EQ</button></span>
+      <span class="tb"><button class="ms ear" type="button" data-ar="${k}" aria-label="Kirim ${esc(t.name)} ke in-ear" title="Kirim ke in-ear">${ic('headphones', 'sm')}<span>In-ear</span></button><button class="ms m" type="button" data-am="${k}" aria-label="Mute ${esc(t.name)}">M</button><button class="ms s" type="button" data-as="${k}" aria-label="Solo ${esc(t.name)}">S</button><button class="ms eq" type="button" data-ae="${k}" aria-label="EQ ${esc(t.name)}">EQ</button></span>
       <input type="range" min="0" max="125" data-av="${k}" aria-label="Volume ${esc(t.name)}"><i class="mt"><i data-amt="${k}"></i></i></div>`).join('');
     segarkanKepala();
   }
@@ -61,7 +61,7 @@ export function pasangArranger(wadah, S, o) {
     const solo = T().some(t => t.solo);
     T().forEach((t, k) => {
       const h = kiri.querySelector(`[data-k="${k}"]`); if (!h) return;
-      $('[data-am]', h).setAttribute('aria-pressed', !!t.mute); $('[data-as]', h).setAttribute('aria-pressed', !!t.solo); $('[data-ae]', h).setAttribute('aria-pressed', !!t.eq);
+      $('[data-ar]', h).setAttribute('aria-pressed', t.output === 'In-ear'); $('[data-am]', h).setAttribute('aria-pressed', !!t.mute); $('[data-as]', h).setAttribute('aria-pressed', !!t.solo); $('[data-ae]', h).setAttribute('aria-pressed', !!t.eq);
       const v = $('[data-av]', h); if (document.activeElement !== v) v.value = Math.round(t.vol * 100);
       h.classList.toggle('redup', !!t.mute || (solo && !t.solo)); h.classList.toggle('pilih', k === V.k);
     });
@@ -70,6 +70,7 @@ export function pasangArranger(wadah, S, o) {
     const b = e.target.closest('button'), h = e.target.closest('.arr-h'); if (h && +h.dataset.k !== V.k) { V.k = +h.dataset.k; isiOto(); segarkanKepala(); minta(); }
     if (!b) return;
     if (b.dataset.ae != null) return o.bukaEq(+b.dataset.ae);
+    if (b.dataset.ar != null) { const k = +b.dataset.ar; E.setOutput(k, T()[k].output === 'In-ear' ? 'PA' : 'In-ear'); segarkanKepala(); o.saatMix(); return; }
     const m = b.dataset.am != null, t = T()[+(m ? b.dataset.am : b.dataset.as)]; if (m) t.mute = !t.mute; else t.solo = !t.solo;
     E.applyMix(); segarkanKepala(); minta(); o.saatMix();
   });

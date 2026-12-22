@@ -3,7 +3,7 @@ import { CFG, DEMO, Sesi, emailLogin } from './sesi.js';
 import { DB, TABEL } from './db.js';
 import { Berkas } from './berkas.js';
 import { gas, setPenyediaToken } from './api.js';
-import { bus, debounce, lokal } from './util.js';
+import { bus, debounce, lokal, sleep } from './util.js';
 
 let sb = null;
 export const Cloud = {
@@ -25,8 +25,13 @@ export const Cloud = {
   },
   /** Login username (atau email) + kata sandi. */
   async masukSandi(user, sandi) {
-    const { error } = await sb.auth.signInWithPassword({ email: emailLogin(user), password: sandi });
-    if (!error) return;
+    let error = null;
+    for (let coba = 0; coba < 3; coba++) {                     // gangguan jaringan sesaat: coba lagi sendiri
+      error = (await sb.auth.signInWithPassword({ email: emailLogin(user), password: sandi })).error;
+      if (!error) return;
+      if (coba === 2 || !(/fetch|network/i.test(error.message || '') || error.status >= 500)) break;
+      await sleep(700 * (coba + 1));
+    }
     const t = (error.code || '') + ' ' + (error.message || '');
     if (/invalid_credentials|invalid login/i.test(t)) throw new Error('Username atau kata sandi salah.');
     if (/rate|too many|429/i.test(t + error.status)) throw new Error('Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.');
@@ -173,7 +178,12 @@ export const Sinkron = {
     if (Berkas.ada(tr.file_hash)) return true;
     if (DEMO || !sb) throw new Error('Audio ini belum ada di perangkat.');
     if (!tr.uploaded) throw new Error('Audio "' + tr.name + '" belum diunggah dari perangkat pembuatnya.');
-    const { data, error } = await sb.storage.from('audio').download(tr.team_id + '/' + tr.file_hash + '.' + tr.file_ext);
+    let data = null, error = null;
+    for (let coba = 0; coba < 3; coba++) {                     // koneksi putus sesaat: ulangi file ini saja
+      ({ data, error } = await sb.storage.from('audio').download(tr.team_id + '/' + tr.file_hash + '.' + tr.file_ext));
+      if (!error || !navigator.onLine || !(/fetch|network|timeout/i.test(error.message || '') || +(error.status || error.statusCode) >= 500)) break;
+      if (coba < 2) await sleep(800 * (coba + 1));
+    }
     if (error) throw new Error('Unduh ' + tr.name + ': ' + (error.message || 'gagal'));
     if (tr.file_size && Math.abs(data.size - tr.file_size) > 0) throw new Error('Ukuran file ' + tr.name + ' tidak cocok. Coba unduh lagi.');
     await Berkas.simpan(tr.file_hash, data);

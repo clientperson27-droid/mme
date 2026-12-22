@@ -5,6 +5,7 @@ import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
 import { Pemain } from '../core/pemain.js';
 import { pasangTransport } from '../core/transport.js';
+import { kotakMuat } from '../core/muat.js';
 import { esc, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { nadaLagu, teksGeser } from '../core/nada.js';
@@ -55,7 +56,10 @@ export const EditLagu = {
       <p class="pesan" data-pesan role="status"></p>
       <div class="st-isi" data-isi></div>
       <div data-transport></div></div>`;
-    const isi = $('[data-isi]', ctx.el), E = await Pemain.siapkan();
+    const isi = $('[data-isi]', ctx.el), studio = $('.studio', ctx.el);
+    kepala(); studio.classList.add('sedang-muat'); ctx.pasang();                       // judul & langkah tampil dulu, audio menyusul
+    const km = kotakMuat(isi, id); ctx.saatLepas(km.tutup);
+    const E = await Pemain.siapkan();
     let raf = 0, galatMuat = '', lepasLangkah = null;
     const pesan = m => { const p = $('[data-pesan]', ctx.el); if (p) p.textContent = m || ''; };
     const S = {
@@ -74,17 +78,17 @@ export const EditLagu = {
     async function muat() {
       galatMuat = ''; trkMuat = trkSig();
       try { const song = Pemain.laguId === id && E.song ? E.song : await Pemain.muat(id); await Pemain.pastikanTempo(id); pesan(song.tracks.length ? '' : 'Lagu tanpa audio: click dan aba-aba tetap jalan sesuai peta lagu.'); }
-      catch (e) { galatMuat = e.message; pesan(e.message); }
+      catch (e) { if (e.batal) return; galatMuat = e.message; pesan(e.message); }
     }
     ctx.on('pesan', pesan);
-    ctx.on('memuat', m => { if (m.id === id && m.teks) pesan(m.teks); });
-    kepala();
+    ctx.on('memuat', m => { if (m.id === id && m.teks && !studio.classList.contains('sedang-muat')) pesan(m.teks); });
     const tp = pasangTransport($('[data-transport]', ctx.el), {
       tandai: bisa ? () => (S.tandai ? S.tandai() : Pemain.tandai()) : null,
-      sebelumAksi: async () => { if (!E.song || Pemain.laguId !== id) { if (galatMuat) { toast(galatMuat, 'bad'); return false; } await muat(); tp.gambarPeta(S.song); } }
+      sebelumAksi: async () => { if (Pemain.memuat) { toast('Audio masih disiapkan. Tunggu sebentar.'); return false; } if (!E.song || Pemain.laguId !== id) { if (galatMuat) { toast(galatMuat, 'bad'); return false; } await muat(); tp.gambarPeta(S.song); } }
     });
-    await muat();
+    await muat(); km.tutup();
     if (ctx.basi()) return;
+    studio.classList.remove('sedang-muat');
     tp.gambarPeta(S.song);
     Pemain.kendali = { tandai: () => (S.tandai ? S.tandai() : Pemain.tandai()) };
     ctx.saatLepas(() => { cancelAnimationFrame(raf); Pemain.kendali = null; Pemain.lepasTempo();                                 // tempo latihan hanya selama halaman lagu ini terbuka

@@ -10,6 +10,8 @@ import { esc, ukuran, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { nadaAudio, namaNada } from '../core/nada.js';
 import { toast, sibuk, konfirmasi, dialog } from '../core/ui.js';
+import { bacaPaket, simpanPaket, hapusPaket, muatPaket, paketKini } from '../core/suara.js';
+import { PILIHAN_ABA } from '../core/peta.js';
 import { pergi } from '../core/router.js';
 import { acaraSemua, setlist, trackLagu, lagu } from './bersama.js';
 
@@ -30,6 +32,37 @@ export const Pengaturan = {
     const seg = (nama, pilihan, nilai) => `<span class="seg" role="group" data-seg="${nama}">${pilihan.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(nilai)}">${t}</button>`).join('')}</span>`;
     const saklar = (nama, on, label) => `<label class="saklar"><input type="checkbox" data-sk="${nama}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label>`;
     const slider = (nama, v, min, max, label) => `<span style="display:flex;align-items:center;gap:10px;min-width:200px"><input type="range" min="${min}" max="${max}" value="${v}" data-sl="${nama}" aria-label="${esc(label)}" style="flex:1;accent-color:var(--play)"><output class="num" data-o="${nama}" style="width:38px;text-align:right">${v}</output></span>`;
+    /** Suara aba-aba & click: bawaan, atau paket milik pengguna yang disimpan di perangkat ini. */
+    function paketHtml() {
+      const p = paketKini(), adaAba = p && Object.keys(p.aba).length, K = p ? Object.keys(p.klik) : [];
+      const pilihAba = Setelan.suaraAba === 'paket' && adaAba ? 'paket' : Setelan.bahasa === 'id' ? 'id' : 'en';
+      return baris('Suara aba-aba', adaAba ? 'Kata yang tidak ada di paket memakai suara bawaan Inggris.' : 'Inggris: "Verse, Chorus". Indonesia: "Bait, Reff" (suara buatan komputer).', seg('suaraAba', (adaAba ? [['paket', 'Paket saya']] : []).concat([['en', 'Inggris'], ['id', 'Indonesia']]), pilihAba))
+        + (K.length ? baris('Suara click', 'Soft lebih halus: tidak mudah bocor ke mic saat lagu pelan.', seg('suaraKlik', [['bawaan', 'Bawaan']].concat(K.map(j => [j, j])), K.includes(Setelan.suaraKlik) ? Setelan.suaraKlik : 'bawaan')) : '')
+        + baris('Paket suara', p ? esc(p.nama) + ' · ' + Object.keys(p.aba).length + ' aba-aba · ' + K.length + ' suara click. Tersimpan di perangkat ini saja.' : 'Pakai rekaman aba-aba dan click sendiri. Pilih file ZIP, atau beberapa file WAV/MP3 sekaligus. Tersimpan di perangkat ini saja, tidak diunggah.',
+          `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn kecil" data-pasangpaket>${ic('upload', 'sm')} ${p ? 'Ganti' : 'Pasang paket suara'}</button>${p ? `<button class="btn kecil" data-hapuspaket>${ic('trash-2', 'sm')} Hapus</button>` : ''}</span><input type="file" data-filepaket accept=".zip,application/zip,audio/*" multiple hidden>`);
+    }
+    const gambarPaket = () => { const el = $('[data-paket]', isi); if (el) el.innerHTML = paketHtml(); };
+    async function pasangPaket(files) {
+      if (!files.length) return;
+      const btn = $('[data-pasangpaket]', isi);
+      await sibuk(btn, async () => {
+        try {
+          await Pemain.siapkan();
+          const p = await bacaPaket(files, Pemain.ctx, (i, n) => { btn.innerHTML = '<span class="muat" aria-hidden="true"></span> ' + (i + 1) + ' dari ' + n; });
+          await simpanPaket(p); Berkas.mintaPermanen();
+          const K = Object.keys(p.klik), A = Object.keys(p.aba);
+          simpanSetelan({ suaraAba: A.length ? 'paket' : 'bawaan', suaraKlik: K.length ? (K.includes('Hard') ? 'Hard' : K[0]) : 'bawaan' });
+          await Pemain.muatAba();
+          const nama = Object.fromEntries(PILIHAN_ABA), kurang = PILIHAN_ABA.map(x => x[0]).filter(k => !['auto', 'hitung', 'none', 'solo', 'break'].includes(k) && !p.aba[k]);
+          dialog({ judul: 'Paket suara terpasang', lebar: 480, isi: `<p style="margin-top:0"><b>${esc(p.nama)}</b> sekarang dipakai di perangkat ini.</p>
+            <ul class="daftar-poin"><li><b>${A.length} aba-aba</b>${A.length ? ': ' + esc(PILIHAN_ABA.filter(x => p.aba[x[0]]).map(x => x[1]).join(', ')) + (p.aba.c1 ? ', hitungan 1-2-3-4' : '') : ''}</li><li><b>${K.length} suara click</b>${K.length ? ': ' + esc(K.join(', ')) : ''}</li>
+            ${A.length && kurang.length ? `<li>Tidak ada di paket, memakai suara bawaan: ${esc(kurang.map(k => nama[k]).join(', '))}</li>` : ''}${p.gagal.length ? `<li>Tidak bisa dibuka: ${esc(p.gagal.join(', '))}</li>` : ''}</ul>
+            <p class="mut kecil">Pasang juga di perangkat lain yang memutar audio. Perangkat yang hanya mengikuti chart tidak perlu.</p>`,
+            kaki: `<button class="btn" data-dengar>${ic('play', 'sm')} Dengar contoh</button><button class="btn utama" data-tutup>Selesai</button>` }).el.querySelector('[data-dengar]').onclick = contoh;
+        } catch (e) { toast(e.message || 'Paket suara gagal dibaca.', 'bad'); }
+      }, 'Membaca…');
+      gambarPaket();
+    }
     function gambar() {
       isi.innerHTML = [
         panel('output', 'Output & audio', `<div class="info warn" style="margin:8px 0">${ic('triangle-alert')}<div>Pakai kabel ke mixer atau audio interface. Bluetooth menambah jeda ratusan milidetik, sehingga click dan lagu tidak pas untuk pemain di panggung.</div></div>
@@ -45,7 +78,7 @@ export const Pengaturan = {
           ${baris('Ketukan kecil', 'Click 1/8 atau triol bila lagu memakainya', saklar('sub', Setelan.sub, 'Ketukan kecil'))}
           ${baris('Aba-aba suara', 'Nama section diucapkan di in-ear 1 bar sebelum section dimulai', saklar('cues', Setelan.cues, 'Aba-aba suara'))}
           ${baris('Gaya aba-aba', 'Kata saja: "Chorus". Kata + hitungan: "Chorus… 3, 4" (angka di ketukan setelah katanya selesai).', seg('gayaAba', [['kata', 'Kata saja'], ['katahitung', 'Kata + hitungan']], Setelan.gayaAba === 'katahitung' ? 'katahitung' : 'kata'))}
-          ${baris('Bahasa aba-aba', 'Inggris: "Verse, Chorus". Indonesia: "Bait, Reff" (suara sintetis). Rekam suara MD sendiri di Rilis 2.', seg('bahasa', [['en', 'Inggris'], ['id', 'Indonesia']], Setelan.bahasa))}
+          <div data-paket>${paketHtml()}</div>
           ${baris('Volume click', '', slider('klik', Setelan.klik, 0, 100, 'Volume click'))}
           ${baris('Volume aba-aba', '', slider('aba', Setelan.aba, 0, 100, 'Volume aba-aba'))}
           ${baris('Dengar contoh', '', `<button class="btn kecil" data-contoh>${ic('play', 'sm')} Count-in + aba-aba</button>`)}`),
@@ -86,7 +119,15 @@ export const Pengaturan = {
     });
     isi.onclick = async e => {
       const sg = e.target.closest('[data-seg] [data-v]');
-      if (sg) { const nama = sg.closest('[data-seg]').dataset.seg, v = sg.dataset.v, num = ['countIn', 'acap'].includes(nama); terapkan({ [nama]: num ? +v : nama === 'hitungSuara' ? v === 'true' : v }); $$('[data-v]', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', b === sg)); if (nama === 'bahasa' && Pemain.E) Pemain.muatAba().then(() => toast('Aba-aba bahasa ' + (v === 'id' ? 'Indonesia' : 'Inggris') + ' dimuat.')); if (nama === 'hemat') toast('Berlaku saat lagu dibuka berikutnya.'); return; }
+      if (e.target.closest('[data-pasangpaket]')) return $('[data-filepaket]', isi).click();
+      if (e.target.closest('[data-hapuspaket]')) { if (await konfirmasi('Hapus paket suara dari perangkat ini? Aba-aba dan click kembali ke suara bawaan.', { ok: 'Hapus' })) { await hapusPaket(); simpanSetelan({ suaraAba: 'bawaan', suaraKlik: 'bawaan' }); await Pemain.muatAba(); gambarPaket(); toast('Paket suara dihapus.'); } return; }
+      const sp = sg && sg.closest('[data-seg="suaraAba"],[data-seg="suaraKlik"]');
+      if (sp) {
+        const v = sg.dataset.v, aba = sp.dataset.seg === 'suaraAba';
+        simpanSetelan(!aba ? { suaraKlik: v } : v === 'paket' ? { suaraAba: 'paket' } : { suaraAba: 'bawaan', bahasa: v }); $$('[data-v]', sp).forEach(b => b.setAttribute('aria-pressed', b === sg));
+        const E = await Pemain.siapkan(); await Pemain.muatAba(); if (aba) E.coba('chorus'); else E.cobaKlik(); return;
+      }
+      if (sg) { const nama = sg.closest('[data-seg]').dataset.seg, v = sg.dataset.v, num = ['countIn', 'acap'].includes(nama); terapkan({ [nama]: num ? +v : nama === 'hitungSuara' ? v === 'true' : v }); $$('[data-v]', sg.parentElement).forEach(b => b.setAttribute('aria-pressed', b === sg)); if (nama === 'hemat') toast('Berlaku saat lagu dibuka berikutnya.'); return; }
       const tes = e.target.closest('[data-tes]'); if (tes) return tesSisi(tes.dataset.tes);
       if (e.target.closest('[data-contoh]')) return contoh();
       const pd = e.target.closest('[data-pedal]'); if (pd) return tangkapPedal(pd.dataset.pedal);
@@ -97,7 +138,7 @@ export const Pengaturan = {
       const bs = e.target.closest('[data-bersih]'); if (bs) return bersihkan(bs);
       if (e.target.closest('[data-salindiag]')) { const t = $$('[data-diag] dt', isi).map((dt, i) => dt.textContent + ': ' + $$('[data-diag] dd', isi)[i].textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('Diagnostik disalin.', 'ok'); } catch (er) { } }
     };
-    isi.onchange = e => { const sk = e.target.dataset.sk; if (sk) { terapkan({ [sk]: e.target.checked }); if (sk === 'swap') gambar(); } };
+    isi.onchange = e => { if (e.target.matches('[data-filepaket]')) { const F = [...e.target.files]; e.target.value = ''; pasangPaket(F); return; } const sk = e.target.dataset.sk; if (sk) { terapkan({ [sk]: e.target.checked }); if (sk === 'swap') gambar(); } };
     isi.oninput = e => { const sl = e.target.dataset.sl; if (sl) { $(`[data-o="${sl}"]`, isi).textContent = e.target.value; terapkan({ [sl]: +e.target.value }); } };
 
     async function tesSisi(sisi) {
@@ -169,7 +210,7 @@ export const Pengaturan = {
         ['Penyimpanan audio', Berkas.jenis()], ['Service Worker', navigator.serviceWorker && navigator.serviceWorker.controller ? 'aktif' : 'belum aktif']];
       el.innerHTML = rows.map(([k, v]) => `<dt class="mut">${esc(k)}</dt><dd style="margin:0">${esc(v)}</dd>`).join('');
     }
-    gambar();
+    gambar(); muatPaket().then(p => { if (p && !ctx.basi()) gambarPaket(); });
     const t = setInterval(diag, 2000); ctx.saatLepas(() => clearInterval(t));
   }
 };

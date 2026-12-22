@@ -1,4 +1,5 @@
 /* Langkah 1 — Lagu & Track: data lagu, tempo & ketukan 1 (manual atau ikuti rekaman), daftar track + Pisahkan instrumen (AI). */
+import { panHtml, setPanUi } from '../core/pan.js';
 import { Sesi, DEMO } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
@@ -19,7 +20,6 @@ import { tempoLagu } from '../core/tempo.js';
 import { nadaLagu, rapikanNada, siapkanNada, laguSiap, teksGeser, NADA_MAKS } from '../core/nada.js';
 
 const BIRAMA = ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '6/8', '9/8', '12/8'];
-export const teksPan = v => { v = Math.round(v * 100); return !v ? 'C' : (v < 0 ? 'L' : 'R') + Math.abs(v); };
 const dB = v => (v <= 0.001 ? '−∞' : ((v = 20 * Math.log10(v)) >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)) + ' dB';
 
 export const LangkahTrack = {
@@ -203,10 +203,10 @@ export const LangkahTrack = {
       const rows = trackLagu(id), box = $('[data-tracks]', isi); $('[data-nt]', isi).textContent = rows.length;
       if (!rows.length) { box.innerHTML = '<div class="kosong"><b>Belum ada audio</b>Lagu tetap bisa dimainkan dengan click & aba-aba mengikuti peta lagu. Tambahkan satu lagu utuh lalu pisahkan instrumennya, atau langsung beberapa stem.</div>'; return; }
       box.innerHTML = rows.map(r => {
-        const k = E.tracks.findIndex(t => t.id === r.id), t = k >= 0 ? E.tracks[k] : null, vol = t ? t.vol : (+r.vol || 0.85);
+        const k = E.tracks.findIndex(t => t.id === r.id), t = k >= 0 ? E.tracks[k] : null, vol = t ? t.vol : (+r.vol || 0.85), pan = !!t && Setelan.mode === 'stereo';
         return `<div class="trk ${t && t.mute ? 'bisu' : ''}" style="--c:${esc(r.color || '#7D8693')}" data-r="${r.id}">
           <span class="trk-nm"><b>${esc(r.name)}</b><small>${esc((r.file_ext || '').toUpperCase())} · ${ukuran(r.file_size)}${Berkas.ada(r.file_hash) ? '' : ' · belum diunduh'}${DEMO ? '' : r.uploaded ? '' : ' · menunggu unggah'}</small></span>
-          <span class="trk-vol"><input type="range" min="0" max="125" value="${Math.round(vol * 100)}" data-vol="${k}" ${t ? '' : 'disabled'} aria-label="Volume ${esc(r.name)}"><output class="num" data-db="${k}">${dB(vol)}</output>${t && Setelan.mode === 'stereo' ? `<span class="trk-pan"><span class="mut">Pan</span><input type="range" min="-100" max="100" step="5" value="${Math.round((t.pan || 0) * 100)}" data-pan="${k}" aria-label="Pan ${esc(r.name)} (kiri–kanan)" title="Tekan dua kali untuk ke tengah"><output class="num" data-panout="${k}">${teksPan(t.pan || 0)}</output></span>` : ''}</span>
+          <span class="trk-vol ${pan ? 'dua' : ''}">${pan ? '<span class="mut">Vol</span>' : ''}<input type="range" min="0" max="125" value="${Math.round(vol * 100)}" data-vol="${k}" ${t ? '' : 'disabled'} aria-label="Volume ${esc(r.name)}"><output class="num" data-db="${k}">${dB(vol)}</output>${pan ? `<span class="mut">Pan</span>${panHtml('pan', k, (t.pan || 0) * 100, r.name)}` : ''}</span>
           <span class="trk-tb">${t ? `<button class="btn kecil" data-ear="${k}" aria-pressed="${t.output === 'In-ear'}" title="Kirim ke in-ear">In-ear</button><button class="ms m" data-mute="${k}" aria-pressed="${!!t.mute}" aria-label="Mute ${esc(r.name)}">M</button><button class="ms s" data-solo="${k}" aria-pressed="${!!t.solo}" aria-label="Solo ${esc(r.name)}">S</button><button class="ms eq" data-eq="${k}" aria-pressed="${!!t.eq}" aria-label="EQ ${esc(r.name)}">EQ</button>` : ''}
           <button class="btn hantu kotak" data-ubah="${r.id}" aria-label="Ubah nama ${esc(r.name)}">${ic('pencil', 'sm')}</button><button class="btn hantu kotak" data-hapust="${r.id}" aria-label="Hapus track ${esc(r.name)}">${ic('x', 'sm')}</button></span></div>`;
       }).join('');
@@ -215,16 +215,17 @@ export const LangkahTrack = {
     }
     gambarTrack();
     const box = $('[data-tracks]', isi);
-    const aturPan = (k, v) => { E.setPan(+k, v); const o = $(`[data-panout="${k}"]`, box); if (o) o.textContent = teksPan(E.tracks[+k].pan); simpanMix(); };
+    const aturPan = (k, v) => { E.setPan(+k, v); setPanUi(box, 'pan', k, E.tracks[+k].pan * 100); simpanMix(); };
     box.oninput = e => {
       if (e.target.dataset.pan != null) return aturPan(e.target.dataset.pan, e.target.value / 100);
       const k = e.target.dataset.vol; if (k == null) return; const t = E.tracks[+k]; t.vol = e.target.value / 100; $(`[data-db="${k}"]`, box).textContent = dB(t.vol); E.applyMix(); simpanMix(); if (arr) arr.segarkan();
     };
     const eqTrack = k => bukaEq({ E, k, saatUbah: () => { simpanMix(); gambarTrack(); if (arr) arr.segarkan(); } });
-    box.ondblclick = e => { const p = e.target.closest('[data-pan]'); if (p) { p.value = 0; aturPan(p.dataset.pan, 0); } };
+    box.ondblclick = e => { const p = e.target.closest('[data-pan]'); if (p) aturPan(p.dataset.pan, 0); };
     box.onclick = async e => {
+      const p0 = e.target.closest('[data-pan0]'); if (p0) return aturPan(p0.dataset.pan0, 0);
       const ear = e.target.closest('[data-ear]'), m = e.target.closest('[data-mute]'), so2 = e.target.closest('[data-solo]');
-      if (ear) { const k = +ear.dataset.ear, t = E.tracks[k], on = t.output !== 'In-ear'; E.setOutput(k, on ? 'In-ear' : 'PA'); ear.setAttribute('aria-pressed', on); simpanMix(); return; }
+      if (ear) { const k = +ear.dataset.ear, t = E.tracks[k], on = t.output !== 'In-ear'; E.setOutput(k, on ? 'In-ear' : 'PA'); ear.setAttribute('aria-pressed', on); simpanMix(); if (arr) arr.segarkan(); return; }
       if (m || so2) { const b = m || so2, t = E.tracks[+(m ? b.dataset.mute : b.dataset.solo)], on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); if (m) { t.mute = on; b.closest('.trk').classList.toggle('bisu', on); } else t.solo = on; E.applyMix(); simpanMix(); if (arr) arr.segarkan(); return; }
       const eq = e.target.closest('[data-eq]'); if (eq) return eqTrack(+eq.dataset.eq);
       const ht = e.target.closest('[data-hapust]'); if (ht) { const r = DB.get('song_tracks', ht.dataset.hapust); if (await konfirmasi('Hapus track <b>' + esc(r.name) + '</b> dari lagu ini?', { bahaya: true, ok: 'Hapus track' })) { await DB.hapus('song_tracks', r.id); S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang(); } return; }

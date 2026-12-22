@@ -23,19 +23,26 @@ export async function tampil() {
     on(nama, fn) { this.lepas.push(bus.on(nama, fn)); },
     /** panggil fn saat data lokal berubah (didebounce), kecuali pengguna sedang mengetik di halaman */
     onData(fn, ms) { const d = debounce(() => { if (id !== seq) return; const a = document.activeElement; if (a && a.closest && a.closest('#isi') && a.matches('input,textarea,select') && !a.dataset.bebas) { ctx._tunda = fn; return; } fn(); }, ms || 150); this.on('data', d); this.on('sesi', d); },
-    saatLepas(f) { this.lepas.push(f); }
+    saatLepas(f) { this.lepas.push(f); },
+    /** Tampilkan halaman sekarang juga walau render belum selesai (mis. audio masih diunduh). */
+    pasang() { if (ctx.terpasang || id !== seq) return; ctx.terpasang = true; pasangKe(wadah, c.h, el); }
   };
   aktif = ctx; aktif.halaman = c.h;
   document.body.dataset.halaman = c.h.id || '';
   bus.emit('rute', { id: c.h.id, nav: c.h.nav });
   const el = document.createElement('div'); el.className = c.h.penuh ? 'ikut' : 'halaman'; ctx.el = el;
+  // halaman yang lambat: isi lama diganti tanda memuat, supaya tidak terasa macet
+  const lambat = setTimeout(() => { if (id === seq && !ctx.terpasang) wadah.innerHTML = '<div class="halaman hal-muat" role="status"><p><span class="muat" aria-hidden="true"></span> Memuat…</p><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>'; }, 250);
   try { await c.h.render(ctx); }
   catch (e) { console.error(e); el.innerHTML = '<div class="panel"><div class="info bad">Halaman gagal dibuka: ' + String(e.message || e) + '</div></div>'; }
-  if (id !== seq) return;
+  clearTimeout(lambat);
+  ctx.pasang();
+}
+function pasangKe(wadah, h, el) {
   wadah.replaceChildren(el);
-  if (c.h.kredit !== false && !c.h.penuh) wadah.insertAdjacentHTML('beforeend', kredit());
-  if (!c.h.penuh) { const h1 = el.querySelector('h1'); document.title = (h1 ? h1.textContent + ' · ' : '') + 'Moelyana Music Editing'; }
-  if (!ctx.q._scroll) window.scrollTo(0, 0);
+  if (h.kredit !== false && !h.penuh) wadah.insertAdjacentHTML('beforeend', kredit());
+  if (!h.penuh) { const h1 = el.querySelector('h1'); document.title = (h1 ? h1.textContent + ' · ' : '') + 'Moelyana Music Editing'; }
+  if (!(aktif && aktif.q._scroll)) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', tampil);
 document.addEventListener('focusout', () => { const a = aktif; if (a && a._tunda) { const f = a._tunda; a._tunda = null; setTimeout(() => { const x = document.activeElement; if (!(x && x.closest && x.closest('#isi') && x.matches('input,textarea,select'))) f(); else a._tunda = f; }, 50); } });

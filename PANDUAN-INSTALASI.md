@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.2.0
+# Panduan Instalasi Moelyana Music Editing · v1.2.1
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,24 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.2.1 (paket suara sendiri, tanda memuat, login lebih tahan, pan & In-ear lebih rapi)
+
+Hanya frontend; backend dan database tidak berubah. Bisa langsung dari v1.1.1 sampai v1.2.0.
+
+1. Salin **isi** folder `mme-update-v1.2.1` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.2.1"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.2.1 · server 1.1.1**.
+
+Yang baru:
+- **Paket suara sendiri**: **Pengaturan → Click & aba-aba → Pasang paket suara**, lalu pilih file ZIP (atau beberapa file WAV/MP3). Aplikasi mengenali suaranya dari nama file (`Verse.wav`, `Chorus.wav`, `1.wav`, `Click (Hard).wav`), merangkai yang bernomor (Verse + 2 = "Verse 2"), dan menyamakan kerasnya. Setelah itu pilih **Suara aba-aba** dan **Suara click** (mis. Hard atau Soft). Paket hanya tersimpan di perangkat itu dan tidak diunggah, jadi pasang di setiap perangkat yang memutar audio. Jangan menaruh file paketnya di GitHub: kebanyakan paket melarang disebarkan ulang.
+- **Tanda memuat**: saat lagu dibuka, judulnya langsung tampil bersama kemajuan unduhan (mis. "3 dari 7 track"). Tiga track diunduh sekaligus. Berlaku juga di mode Panggung.
+- **Perbaikan halaman kosong**: halaman lagu yang dibuka langsung atau di-refresh tanpa menyentuh layar dulu kini selalu tampil.
+- **Perbaikan pindah lagu**: membuka lagu lain saat lagu sebelumnya masih diunduh tidak lagi memunculkan audio lagu yang lama.
+- **Login lebih tahan gangguan**: bila server sesaat tidak menjawab, aplikasi mencoba lagi sendiri. Bila tetap gagal, muncul tombol **Coba lagi** tanpa perlu mengetik sandi ulang.
+- **Chord dari AI**: dua chord yang ditulis menyatu ("A+Bm") otomatis dibaca sebagai dua chord dalam satu bar.
+- **Pan**: slider sejajar dengan volume, garisnya terisi dari tengah, dan nilainya ditulis *Kiri 30 / Tengah / Kanan 30*. Tekan angkanya untuk kembali ke tengah.
+- **Tombol In-ear** sekarang juga ada di kepala **Tampilan track** (di HP berupa ikon headphone).
 
 ## Pembaruan ke v1.2.0 (tampilan track, otomasi, EQ + limiter, ubah tempo)
 

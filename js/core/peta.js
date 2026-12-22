@@ -24,7 +24,7 @@ export const PILIHAN_ABA = [
   ['auto', 'Otomatis dari nama'], ['intro', 'Intro'], ['verse', 'Verse'], ['verse1', 'Verse 1'], ['verse2', 'Verse 2'], ['verse3', 'Verse 3'], ['verse4', 'Verse 4'],
   ['pre', 'Pre-Chorus'], ['pre1', 'Pre-Chorus 1'], ['pre2', 'Pre-Chorus 2'], ['pre3', 'Pre-Chorus 3'],
   ['chorus', 'Chorus'], ['chorus1', 'Chorus 1'], ['chorus2', 'Chorus 2'], ['chorus3', 'Chorus 3'], ['chorus4', 'Chorus 4'],
-  ['bridge', 'Bridge'], ['bridge2', 'Bridge 2'], ['inst', 'Instrumental'], ['inst2', 'Instrumental 2'], ['tag', 'Tag'], ['vamp', 'Vamp'], ['outro', 'Outro'], ['ending', 'Ending'], ['go', 'Go'],
+  ['bridge', 'Bridge'], ['bridge2', 'Bridge 2'], ['inst', 'Instrumental'], ['inst2', 'Instrumental 2'], ['tag', 'Tag'], ['vamp', 'Vamp'], ['outro', 'Outro'], ['ending', 'Ending'], ['go', 'Go'], ['solo', 'Solo'], ['break', 'Break'],
   ['hitung', 'Hitungan 1-2-3-4'], ['none', 'Tanpa aba-aba']
 ];
 

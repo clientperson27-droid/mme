@@ -36,6 +36,8 @@ export function cueKey(name) {
   if (/^outro/.test(n)) return 'outro';
   if (/^(ending|coda|akhir|penutup)/.test(n)) return 'ending';
   if (/^vamp/.test(n)) return 'vamp';
+  if (/^(solo|melodi)/.test(n)) return 'solo';
+  if (/^break/.test(n)) return 'break';
   return null;
 }
 
@@ -55,7 +57,7 @@ export class Engine {
     this.aPa = c.createAnalyser(); this.aEar = c.createAnalyser(); this.aPa.fftSize = this.aEar.fftSize = 256;
     this.aClick = c.createAnalyser(); this.aCue = c.createAnalyser(); this.aClick.fftSize = this.aCue.fftSize = 256;
     this.mode = 'split'; this.swap = false; this.route();
-    this.clicks = this.makeClicks(); this.cueBufs = {};
+    this.clicks = this.klikBawaan = this.makeClicks(); this.cueBufs = {};
     this.tracks = []; this.shots = []; this.spans = []; this.log = [];
     this.playing = false; this.cursor = 0; this.loop = null; this.exitReq = false; this.jump = null;
     this.opt = { countIn: 1, acap: 0, cues: true, sub: true, hitung: true, gaya: 'kata' };   // gaya aba-aba: 'kata' | 'katahitung'   // hitung = suara 1-2-3-4 di bar count-in
@@ -275,7 +277,8 @@ export class Engine {
   /** Aba-aba untuk satu bagian: pilihan manual (cue) atau otomatis dari namanya. */
   cueFor(sec) {
     if (!sec) return null; if (sec.cue === 'none') return null; if (sec.cue && sec.cue !== 'auto') return sec.cue;
-    const k = cueKey(sec.name); if (!k || !this.cueBufs || !Object.keys(this.cueBufs).length || this.cueBufs[k] || !/\d$/.test(k)) return k;
+    const k = cueKey(sec.name); if ((k === 'solo' || k === 'break') && !(this.cueBufs && this.cueBufs[k])) return null;   // hanya ada di paket suara
+    if (!k || !this.cueBufs || !Object.keys(this.cueBufs).length || this.cueBufs[k] || !/\d$/.test(k)) return k;
     return k.replace(/\d+$/, '');             // nomor tanpa suara (mis. Verse 5) → kata saja
   }
   /** Kata aba-aba di ketukan 1, lalu (gaya "kata + hitungan") angka di ketukan berikutnya yang tidak bertabrakan dengan katanya. */
@@ -285,6 +288,8 @@ export class Engine {
     const pj = (this.cueBufs[k] || {}).duration || 0;
     for (let i = 1; i < Math.min(4, beats); i++) if (i * beat >= pj + 0.04) this.cue('c' + (i + 1), t + i * beat);
   }
+  /** Dengar satu bar click sekarang (pratinjau). */
+  cobaKlik() { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.45; for (let i = 0; i < 4; i++) { this.shot(this.clicks[i ? 'lo' : 'hi'], t + i * b, this.clickBus); if (this.opt.sub) this.shot(this.clicks.sub, t + (i + 0.5) * b, this.clickBus); } }
   /** Dengar satu aba-aba sekarang (pratinjau di editor). */
   coba(k) { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.42; if (k === 'hitung') { for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + i * b); } else if (k) this.ucap(k, t, b, 4); }
   stop() {

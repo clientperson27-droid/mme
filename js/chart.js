@@ -16,6 +16,20 @@ function mmeHeader(t){
   return null;
 }
 function mmeChordOnly(t){if(/\|/.test(t))return mmeBarRow(t);return{co:true,segs:t.split(/\s+/).filter(x=>mmeIsChord(x)).map(c=>({c:c.replace(/^\(|\)$/g,''),l:''}))}}
+/* Dua chord yang ditulis menyatu dalam satu bar ("A+Bm", "A,Bm", "A-Bm", "A/Bm") → ["A","Bm"]. Chord sah ("A+", "D/F#", "C-5") dibiarkan. */
+function mmePecahChord(x){
+  if(mmeIsChord(x)||MME_NEUTRAL.test(x))return null;
+  const ok=y=>mmeIsChord(y)||/^%$/.test(y)||/^N\.?(?:C\.?)?$/i.test(y);
+  for(const re of [/[+,;&>→]+/,/[+,;&>→\-–]+/,/[+,;&>→\-–\/]+/]){const k=x.split(re).filter(Boolean);if(k.length>1&&k.every(ok))return k}
+  return null;
+}
+/* Rapikan isi tiap kotak baris bar; baris lain tidak disentuh. */
+function mmeRapikanBar(t){
+  if(!/^\s*\|/.test(t))return t;
+  return t.split('|').map(p=>{const k=p.trim().split(/\s+/).filter(Boolean);let ubah=false;
+    const out=k.flatMap(x=>{if(k.length>1&&/^[+,;&>→]+$/.test(x)){ubah=true;return[]}const b=mmePecahChord(x.replace(/[,;]+$/,''));if(b){ubah=true;return b}if(/[,;]$/.test(x)&&mmeIsChord(x.replace(/[,;]+$/,''))){ubah=true;return[x.replace(/[,;]+$/,'')]}return[x]});
+    return ubah?' '+out.join(' ')+' ':p}).join('|');
+}
 /* Baris bar: "| D | % | Bm A |" → satu sel per bar; % = ulang bar sebelumnya */
 function mmeIsBarLine(t){if(!/^\|/.test(t))return false;const k=t.split(/[\s|]+/).filter(Boolean);return k.some(x=>/^%+$/.test(x)||/^N\.?(?:C\.?)?$/i.test(x)||mmeIsChord(x))&&k.every(x=>/^%+$/.test(x)||MME_NEUTRAL.test(x)||mmeIsChord(x))}
 function mmeBarRow(t){const cells=[];for(const part of t.split('|')){const k=part.trim().split(/\s+/).filter(Boolean);if(!k.length)continue;const ch=[];for(const x of k){if(x==='%'||/^%+$/.test(x))ch.push('%');else if(/^N\.?(?:C\.?)?$/i.test(x))ch.push('N.C.');else if(mmeIsChord(x))ch.push(x.replace(/^\(|\)$/g,''))}if(ch.length)cells.push(ch)}
@@ -50,7 +64,7 @@ function mmeParseChart(txt){
   const push=ln=>{if(!cur){cur={name:'Lagu',lines:[]};out.blocks.push(cur)}cur.lines.push(ln)};
   const open=name=>{cur={name,lines:[]};out.blocks.push(cur)};
   for(let i=0;i<lines.length;i++){
-    const raw=lines[i].replace(/\t/g,'    '),t=raw.trim();let m;
+    const raw=mmeRapikanBar(lines[i].replace(/\t/g,'    ')),t=raw.trim();let m;
     if(!t)continue;
     if(m=t.match(/^\{\s*(?:key|k)\s*:\s*([^}]+)\}$/i)){out.key=m[1].trim();continue}
     if(m=t.match(/^(?:key|kunci|nada dasar|do)\s*[:=]\s*([A-G][#b]?m?)\b/i)){out.key=m[1];continue}

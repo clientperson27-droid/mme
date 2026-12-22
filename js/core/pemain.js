@@ -5,9 +5,10 @@ import { Berkas } from './berkas.js';
 import { Cloud } from './cloud.js';
 import { Setelan, pakaiMono } from './setelan.js';
 import { Sesi } from './sesi.js';
-import { bus } from './util.js';
+import { bus, sleep } from './util.js';
 import { adaDialog } from './ui.js';
 import { tempoLagu, rapikanTempo } from './tempo.js';
+import { muatPaket, abaPaket, klikPaket } from './suara.js';
 import { nadaLagu, rapikanNada, namaNada, siapkanNada, NADA_MEM, teksGeser } from './nada.js';
 
 const BUF = new Map();             // hash[~p<n>][:m] → AudioBuffer (cache decode; ~p<n> = nada digeser n semitone)
@@ -17,11 +18,11 @@ let wake = null;
 export function beatsDari(meter) { const m = String(meter || '4/4').match(/^(\d+)\s*\/\s*(\d+)/); if (!m) return 4; const a = +m[1], b = +m[2]; return b === 8 && a % 3 === 0 ? a / 3 : a; }
 
 export const Pemain = {
-  ctx: null, E: null, laguId: null, row: null, memuat: false, kendali: null,
+  ctx: null, E: null, laguId: null, row: null, memuat: false, kendali: null, tujuan: null,
   siap() { return !!this.E; },
   /** Buat AudioContext (aman dipanggil berulang). */
   async siapkan() {
-    if (this.E) { try { await this.ctx.resume(); } catch (e) { } return this.E; }
+    if (this.E) { await this.bangunkan(); return this.E; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('Browser ini tidak mendukung Web Audio.');
     try { this.ctx = new AC({ latencyHint: 'playback' }); } catch (e) { this.ctx = new AC(); }
@@ -31,6 +32,14 @@ export const Pemain = {
     this.terapkanSetelan();
     this.muatAba().catch(() => bus.emit('pesan', 'Aba-aba suara gagal dimuat di browser ini.'));
     return this.E;
+  },
+  /** Nyalakan AudioContext. Browser menahan audio sampai layar disentuh dan resume() bisa menunggu selamanya,
+   *  jadi tidak pernah ditunggu lama: halaman tetap terbuka, audio menyala saat tombol pertama ditekan. */
+  async bangunkan() {
+    const c = this.ctx; if (!c || c.state === 'running' || c.state === 'closed') return;
+    const p = c.resume().catch(() => { });
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    await Promise.race([p, sleep(400)]);
   },
   terapkanSetelan() {
     const E = this.E; if (!E) return;
@@ -44,44 +53,56 @@ export const Pemain = {
     atur(E.cueBus.gain, Setelan.aba / 100);
     atur(E.panKlik.pan, Math.max(-1, Math.min(1, (+Setelan.panKlik || 0) / 100))); atur(E.panAba.pan, Math.max(-1, Math.min(1, (+Setelan.panAba || 0) / 100)));
   },
+  /** Suara aba-aba & click sesuai setelan. Kata yang tidak ada di paket suara memakai suara bawaan (Inggris). */
   async muatAba() {
-    const lang = Setelan.bahasa === 'id' ? 'id' : 'en';
+    const giliran = this._aba = (this._aba || 0) + 1;                     // pilihan terakhir yang berlaku bila ditekan cepat
+    const paket = await muatPaket(), pakai = !!paket && Setelan.suaraAba === 'paket' && Object.keys(paket.aba).length > 0;
+    const lang = !pakai && Setelan.bahasa === 'id' ? 'id' : 'en';
     if (!CUES[lang]) {
       const r = await fetch('audio/cues-' + lang + '.json'), j = await r.json(), out = {};
       await Promise.all(Object.entries(j).map(async ([k, b64]) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); out[k] = await decode(this.ctx, u.buffer); }));
       CUES[lang] = out;
     }
-    if (this.E) this.E.cueBufs = CUES[lang];
+    if (!this.E || giliran !== this._aba) return;
+    this.E.cueBufs = pakai ? Object.assign({}, CUES[lang], abaPaket(this.ctx, paket)) : CUES[lang];
+    this.E.clicks = (paket && Setelan.suaraKlik !== 'bawaan' && klikPaket(this.ctx, paket, Setelan.suaraKlik)) || this.E.klikBawaan;
   },
   /** Track lagu yang audionya belum ada di perangkat */
   kurang(songId) { return DB.semua('song_tracks').filter(t => t.song_id === songId && t.file_hash && !Berkas.ada(t.file_hash)); },
   /**
    * Muat lagu ke mesin. op.mix = override mix (setlist), op.nada = nada audio (bawaan: nada lagu). Kembali model lagu.
-   * Audio yang belum ada diunduh dulu bila online.
+   * Audio yang belum ada diunduh dulu bila online (3 sekaligus). Bila lagu lain dibuka sebelum selesai,
+   * proses ini berhenti dengan galat bertanda `batal` supaya lagu lama tidak menimpa lagu baru.
    */
   async muat(songId, op = {}) {
     await this.siapkan();
     const row = DB.get('songs', songId); if (!row) throw new Error('Lagu tidak ditemukan.');
-    this.memuat = true; bus.emit('memuat', { id: songId, on: true });
+    this.tujuan = songId;
+    const masih = () => this.tujuan === songId, kabar = x => { if (masih()) bus.emit('memuat', Object.assign({ id: songId, on: true }, x)); };
+    const cek = () => { if (!masih()) throw Object.assign(new Error('Dibatalkan: lagu lain dibuka.'), { batal: true }); };
+    this.memuat = true; kabar({});
     try {
       const rows = DB.semua('song_tracks').filter(t => t.song_id === songId).sort((a, b) => (a.position || 0) - (b.position || 0));
-      for (const tr of rows) if (tr.file_hash && !Berkas.ada(tr.file_hash)) { bus.emit('memuat', { id: songId, on: true, teks: 'Mengunduh ' + tr.name + '…' }); await Cloud.unduh(tr); }
+      const kurang = rows.filter(t => t.file_hash && !Berkas.ada(t.file_hash)), unduh = kurang.length > 0;
+      if (unduh) { await unduhSemua(kurang, x => kabar(x), () => !masih()); cek(); }
       const mono = pakaiMono(), tracks = [];
       const nada = op.nada != null ? rapikanNada(op.nada) : nadaLagu(row);
-      if (nada) await siapkanNada(songId, nada, ab => decode(this.ctx, ab), x => bus.emit('memuat', { id: songId, on: true, teks: 'Menggeser nada ' + x.nama + ' (' + x.i + '/' + x.n + ', ' + teksGeser(nada) + ')… sekali saja, lalu tersimpan.' }));
+      if (nada) await siapkanNada(songId, nada, ab => decode(this.ctx, ab), x => kabar({ teks: 'Menggeser nada ' + x.nama + ' (' + x.i + '/' + x.n + ', ' + teksGeser(nada) + ')… sekali saja, lalu tersimpan.' }));
+      cek();
+      const isi = rows.filter(t => t.file_hash);
       for (const tr of rows) {
         if (!tr.file_hash) continue;
         const nm = nada ? namaNada(tr.file_hash, nada) : tr.file_hash;
         let buf = BUF.get(nm + (mono ? ':m' : ''));
         if (!buf) {
-          bus.emit('memuat', { id: songId, on: true, teks: 'Membuka ' + tr.name + '…' });
+          kabar({ tahap: 'buka', nama: tr.name, i: isi.indexOf(tr), n: isi.length, unduh, teks: 'Membuka ' + tr.name + '…' });
           if (nada && NADA_MEM.has(nm)) buf = NADA_MEM.get(nm);
           else {
             const blob = await Berkas.ambil(nm); if (!blob) throw new Error('Audio "' + tr.name + '" tidak ada di perangkat.');
             buf = await decode(this.ctx, await blob.arrayBuffer());
           }
           if (mono) buf = keMono(this.ctx, buf);
-          BUF.set(nm + (mono ? ':m' : ''), buf);
+          BUF.set(nm + (mono ? ':m' : ''), buf); cek();
         }
         const m = Object.assign({}, (row.mix || {})[tr.id], ((op.mix || {})[tr.id]));
         tracks.push({ id: tr.id, name: tr.name, color: tr.color, buffer: buf, vol: m.vol != null ? m.vol : (tr.vol != null ? +tr.vol : 0.85), mute: !!m.mute, output: m.output || tr.output || 'PA', pan: +m.pan || 0, eq: m.eq || null });
@@ -93,7 +114,7 @@ export const Pemain = {
       this.bersihkanCache([songId].concat(op.simpan || []), nada);
       bus.emit('lagu', { id: songId });
       return song;
-    } finally { this.memuat = false; bus.emit('memuat', { id: songId, on: false }); }
+    } finally { if (masih()) { this.memuat = false; bus.emit('memuat', { id: songId, on: false }); } }
   },
   /** Buang buffer yang tidak dipakai lagu sekarang / lagu yang disiapkan */
   bersihkanCache(ids, nada) {
@@ -152,6 +173,23 @@ export const Pemain = {
   puncak(a) { if (!this._tb) this._tb = new Float32Array(256); a.getFloatTimeDomainData(this._tb); let m = 0; for (let i = 0; i < this._tb.length; i++) { const v = Math.abs(this._tb[i]); if (v > m) m = v; } return m; }
 };
 
+/** Unduh beberapa track sekaligus (maks 3 bersamaan). saat({ tahap, i, n, byte, byteTotal, teks }) dipanggil tiap track selesai. */
+async function unduhSemua(daftar, saat, batal) {
+  const T = [...new Map(daftar.map(t => [t.file_hash, t])).values()], byteTotal = T.reduce((a, t) => a + (+t.file_size || 0), 0);
+  let k = 0, i = 0, byte = 0, galat = null;
+  const lapor = () => saat({ tahap: 'unduh', i, n: T.length, byte, byteTotal, teks: 'Mengunduh audio ' + i + ' dari ' + T.length + '…' });
+  lapor();
+  const kerja = async () => {
+    while (k < T.length && !galat && !batal()) {
+      const t = T[k++];
+      try { await Cloud.unduh(t); } catch (e) { galat = galat || e; return; }
+      i++; byte += +t.file_size || 0; lapor();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, T.length) }, kerja));
+  if (galat) throw galat;
+}
+
 /** Baris lagu (DB) → model lagu untuk Engine */
 export function modelLagu(row, tracks) {
   const bm = row.beat_map || {}, beats = bm.beats || beatsDari(row.meter), secs = Array.isArray(row.sections) && row.sections.length ? row.sections : null;
@@ -179,4 +217,5 @@ document.addEventListener('keydown', e => {
   else if (aksi === 'tandai') { if (k.tandai) k.tandai(); else Pemain.tandai(); }
   else if (aksi === 'laguBerikut' && k.laguBerikut) k.laguBerikut();
 });
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (Pemain.ctx && Pemain.ctx.state === 'suspended') Pemain.bangunkan(); }, { capture: true, passive: true });   // sentuhan pertama menyalakan audio
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Pemain.E && Pemain.E.playing && !wake) Pemain.tahanLayar(); });

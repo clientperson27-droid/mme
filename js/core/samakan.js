@@ -27,6 +27,9 @@ const barisBar = l => /\|/.test(l) && (G().mmeIsChordLine ? G().mmeIsChordLine(l
 const selDari = l => l.split('|').map(x => x.trim()).filter(Boolean);
 const tulisBar = sel => { const out = []; for (let i = 0; i < sel.length; i += 4) out.push('| ' + sel.slice(i, i + 4).join(' | ') + ' |'); return out; };
 
+/** Tulis ulang kotak bar yang chord-nya menyatu: AI kadang meniru "A+Bm" dari data deteksi → "A Bm". */
+export const rapikanBar = chart => String(chart || '').replace(/\r/g, '').split('\n').map(l => (G().mmeRapikanBar ? G().mmeRapikanBar(l) : l)).join('\n');
+
 /** Samakan jumlah kotak bar tiap bagian dengan panjang bagiannya (tambah % atau buang kotak berlebih). */
 export function pasKanBar(chart, sections) {
   let L = String(chart || '').replace(/\r/g, '').split('\n');
@@ -61,7 +64,7 @@ export function pasKanBar(chart, sections) {
 export function periksaHasilAI(data, total, petaLama) {
   const bagian = rapikanBagian(data && data.sections, total);
   const dipakai = bagian || (petaLama || []).map(x => ({ name: x.name, bars: x.bars }));
-  let chart = String((data && data.chart) || '').trim();
+  let chart = rapikanBar((data && data.chart) || '').trim();
   if (chart && !/^\{key:/i.test(chart) && data && data.kunci) chart = '{key: ' + String(data.kunci).slice(0, 8) + '}\n' + chart;
   const pas = pasKanBar(chart, dipakai);
   const ch = G().mmeParseChart ? G().mmeParseChart(pas.chart) : { blocks: [] };

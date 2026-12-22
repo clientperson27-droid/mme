@@ -44,7 +44,7 @@ export function rapikanTempelan(teks, opsi = {}) {
   let dibuang = 0; const catatan = [];
   lines = lines.filter(l => { const m = l.trim().match(/^capo\s*[:=]?\s*(\d{1,2})\b/i); if (m) { catatan.push('Capo ' + m[1]); return false; } return true; });
   lines = lines.filter(l => { const t = l.trim(); if (!t) return true; if (SAMPAH.some(re => re.test(t)) && !isChordLine(t)) { dibuang++; return false; } return true; });
-  lines = lines.map(kurungSiku);
+  lines = lines.map(kurungSiku).map(l => (w.mmeRapikanBar ? w.mmeRapikanBar(l) : l));
   // kelompokkan jadi blok: judul bagian memulai blok baru, baris kosong memisah bait
   const blok = []; let cur = null;
   const baru = (nama, dariJudul) => { cur = { nama, dariJudul, lines: [] }; blok.push(cur); };

@@ -108,6 +108,21 @@ async function isiDemoAudio(tim, ev, posisi) {
 }
 
 /* ---------- Boot ---------- */
+/** Perangkat baru masuk: data tim diambil dulu dari server. Tampilkan prosesnya, dan tombol coba lagi bila gagal. */
+function tungguTim() {
+  const wadah = document.getElementById('isi');
+  wadah.innerHTML = '<div class="halaman hal-muat" role="status"><p><span class="muat" aria-hidden="true"></span> <span data-t>Mengambil data tim…</span></p><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
+  const lepas = bus.on('api-ulang', x => { const t = wadah.querySelector('[data-t]'); if (t && x.action === 'saya') t.textContent = 'Server belum menjawab. Mencoba lagi (ke-' + x.coba + ')…'; });
+  return {
+    lepas,
+    gagal(r) {
+      wadah.innerHTML = `<div class="halaman"><div class="kosong gagal-muat">${ic('triangle-alert')}<b>Data tim belum bisa diambil</b><p>${esc(r.message)} Anda sudah masuk, jadi tidak perlu mengetik sandi lagi.</p>
+        <div class="aksi-baris"><button class="btn utama" data-lagi>${ic('refresh-cw')} Coba lagi</button><button class="btn" data-keluar>Ganti akun</button></div></div></div>`;
+      wadah.querySelector('[data-lagi]').onclick = () => location.reload();
+      wadah.querySelector('[data-keluar]').onclick = async () => { await Cloud.keluar(); Sesi.hapus(); location.hash = '#/masuk'; location.reload(); };
+    }
+  };
+}
 async function boot() {
   pasangIkon();
   // Layar pembuka gitar: sekali per sesi, hanya bila langsung masuk aplikasi (halaman masuk punya animasinya sendiri)
@@ -131,10 +146,12 @@ async function boot() {
   if (!s) { Sesi.hapus(); if (!/^#\/masuk/.test(location.hash)) sessionStorage.setItem('mme-tujuan', location.hash); return pergi('/masuk', true); }
   const adaCache = Sesi.muat() && Sesi.tim;
   if (adaCache) { tampil(); Sinkron.kabar(); }
+  const tunggu = adaCache ? null : tungguTim();
   const r = await Cloud.muatSaya();
+  if (tunggu) tunggu.lepas();
   if (!r.ok) {
     if (r.error && (r.error.code === 'NOT_MEMBER' || r.error.code === 'AUTH_REQUIRED')) { sessionStorage.setItem('mme-galat-masuk', r.message); await Cloud.keluar(); Sesi.hapus(); return pergi('/masuk', true); }
-    if (!adaCache) { sessionStorage.setItem('mme-galat-masuk', r.message + ' Coba lagi saat internet tersambung.'); return pergi('/masuk', true); }
+    if (!adaCache) return tunggu.gagal(r);                    // sesi masih sah: cukup coba lagi, tidak perlu mengetik sandi ulang
     toast('Bekerja offline: ' + r.message);
   }
   if (!adaCache) { const t = sessionStorage.getItem('mme-tujuan'); sessionStorage.removeItem('mme-tujuan'); if (t && !/masuk/.test(t)) location.hash = t; else tampil(); }
