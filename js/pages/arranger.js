@@ -96,6 +96,7 @@ export function pasangArranger(wadah, S, o) {
       g.fillStyle = besar ? 'rgba(168,176,188,.2)' : 'rgba(168,176,188,.08)'; g.fillRect(Math.round(x), H_SEC + (besar ? 4 : 11), 1, H - H_SEC);
       if (besar && i < s.total) { g.fillStyle = '#A8B0BC'; g.fillText(nomorBar(i, pre), x + 4, H_SEC + H_RUL / 2 + 1); }
     }
+    for (let i = pre; i < s.total; i++) { const n = s.ketukBar(i); if (n === s.beats) continue; const x = xT(s.barT[i]), z = xT(s.barT[i + 1]); if (z < 0 || x > W) continue; g.fillStyle = 'rgba(227,179,65,.85)'; g.fillRect(x + 1, H_SEC + H_RUL - 4, Math.max(2, z - x - 1), 4); if (z - x > 22) g.fillText(n + '/4', x + (((i - pre) % ln) ? 4 : 20), H_SEC + H_RUL / 2 - 1); }
     // bagian
     s.sections.forEach((x, j) => {
       const a = xT(Math.max(0, s.barT[x.start])), z = xT(s.barT[x.end]); if (z < 0 || a > W) return;

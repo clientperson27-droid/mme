@@ -56,7 +56,9 @@ function mmeAnalyze(x,sr,opt){
   const bf=[];for(let t=last;t>=0;t=back[t])bf.push(t);bf.reverse();
   /* perpanjang ke awal file */
   while(bf.length>1&&bf[0]-P>-P*0.5&&bf[0]>P*0.6)bf.unshift(Math.round(bf[0]-(bf[1]-bf[0])));
-  let bt=bf.map(f=>f*H/sr);
+  /* pukulan baru terbaca saat masuk ke ujung jendela FFT, jadi waktu frame lebih awal ±31 ms dari bunyinya (diukur dengan click sintetis) */
+  const GESER=0.66*N/sr;
+  let bt=bf.map(f=>f*H/sr+GESER);
   /* haluskan: regresi linear lokal ±4 ketukan */
   const sm=bt.map((_,i)=>{const a=Math.max(0,i-4),b=Math.min(bt.length-1,i+4);let n=0,sx=0,sy=0,sxx=0,sxy=0;for(let j=a;j<=b;j++){n++;sx+=j;sy+=bt[j];sxx+=j*j;sxy+=j*bt[j]}const k=(n*sxy-sx*sy)/(n*sxx-sx*sx||1);return(sy-k*sx)/n+k*i});
   bt=sm;
@@ -64,12 +66,24 @@ function mmeAnalyze(x,sr,opt){
   const ix=[];for(let i=0;i<bt.length;i++)if(bt[i]>=firstSound&&bt[i]<=lastSound)ix.push(i);
   let lin=null,maxDev=0;
   if(ix.length>8){let n=ix.length,sx=0,sy=0,sxx=0,sxy=0;for(const i of ix){sx+=i;sy+=bt[i];sxx+=i*i;sxy+=i*bt[i]}const k=(n*sxy-sx*sy)/(n*sxx-sx*sx),c=(sy-k*sx)/n;lin={k,c};for(const i of ix)maxDev=Math.max(maxDev,Math.abs(bt[i]-(c+k*i)))}
-  const steady=lin&&maxDev<0.025;
+  let steady=!!lin&&maxDev<0.025,bpmPas=0;
+  /* Tempo stabil: garis lurus dari ketukan bisa meleset sedikit (87,92 padahal 88) sehingga click makin lama makin bergeser.
+     Cari tempo & fase yang paling menempel ke pukulan di SELURUH lagu, lalu bulatkan bila hasilnya sama baiknya. */
+  if(lin&&maxDev<0.5*P/fps){
+    const o2=new Float32Array(nfr);{const r=2;for(let i=0;i<nfr;i++){let s=0,w=0;for(let k=-r;k<=r;k++){const j=i+k;if(j<0||j>=nfr)continue;const v=Math.exp(-0.5*(k/1)**2);s+=v*on[j];w+=v}o2[i]=s/w}}
+    const i0=ix[0],i1=ix[ix.length-1],nilai=(k,c)=>{let s=0,n=0;for(let i=i0;i<=i1;i++){const f=(c+k*i-GESER)*fps,a=Math.floor(f);if(a<0||a+1>=nfr)continue;s+=o2[a]*(1-f+a)+o2[a+1]*(f-a);n++}return n?s/n:0};
+    const tengah=(i0+i1)/2,cari=(k,lebar,langkah)=>{const c0=lin.c+lin.k*tengah-k*tengah;let b=-1,bc=c0;for(let d=-lebar;d<=lebar+1e-9;d+=langkah){const v=nilai(k,c0+d);if(v>b){b=v;bc=c0+d}}return{v:b,c:bc,k}};
+    let terbaik=cari(lin.k,0.06,0.003);const rentang=Math.min(0.006,0.12/Math.max(1,i1-i0)/lin.k*2);
+    for(let q=-40;q<=40;q++){const r=cari(lin.k*(1+rentang*q/40),0.06,0.003);if(r.v>terbaik.v)terbaik=r}
+    const bulat=Math.round(60/terbaik.k);if(Math.abs(60/terbaik.k-bulat)<0.12){const r=cari(60/bulat,0.06,0.003);if(r.v>=terbaik.v*0.97)terbaik=r}
+    let ikut=0,n=0;for(const i of ix){const f=(bt[i]-GESER)*fps,a=Math.floor(f);if(a<0||a+1>=nfr)continue;ikut+=o2[a]*(1-f+a)+o2[a+1]*(f-a);n++}ikut=n?ikut/n:0;
+    if(terbaik.v>=ikut*(steady?0.9:0.96)){const h=cari(terbaik.k,0.008,0.001),z=h.v>=terbaik.v?h:terbaik;steady=true;lin={k:z.k,c:z.c};bpmPas=60/z.k;maxDev=0}
+  }
   if(steady)bt=bt.map((_,i)=>lin.c+lin.k*i);
   /* tempo lokal (untuk info) */
   const segs=[];for(let s=0;s+8<ix.length;s+=Math.max(8,Math.floor(ix.length/6))){const i0=ix[s],i1=ix[Math.min(ix.length-1,s+16)];segs.push(+(60*(i1-i0)/(bt[i1]-bt[i0])).toFixed(1))}
   /* --- fitur per ketukan --- */
-  const nb=bt.length,bfr=bt.map(t=>Math.min(nfr-1,Math.max(0,Math.round(t*fps))));
+  const nb=bt.length,bfr=bt.map(t=>Math.min(nfr-1,Math.max(0,Math.round((t-GESER)*fps))));
   const bC=[],bE=new Float64Array(nb),bL=new Float64Array(nb),bB=[];
   for(let i=0;i<nb;i++){const a=bfr[i],b=i+1<nb?bfr[i+1]:Math.min(nfr,a+Math.round(P));const c=new Float64Array(12),bb=new Float64Array(3);let e=0,n=0;
     for(let t=a;t<Math.max(b,a+1)&&t<nfr;t++){for(let k=0;k<12;k++)c[k]+=chroma[t*12+k];for(let k=0;k<3;k++)bb[k]+=band[t*3+k];e+=rms[t];n++}
@@ -84,22 +98,26 @@ function mmeAnalyze(x,sr,opt){
   const phaseScore=ph=>{let s=0,n=0;for(let i=ph;i<nb;i+=beatsPerBar){if(bE[i]<eThr)continue;s+=zc[i]+0.5*zl[i]+zj[i];n++}return n?s/n:-9};
   const scores=[...Array(beatsPerBar).keys()].map(phaseScore);
   const down=scores.indexOf(Math.max(...scores));
-  return{sr,firstSound,lastSound,duration:x.length/sr,pulseBpm,compound,steady,maxDev,segs,beats:bt,down,scores,beatFeat:{bC,bE,bB}};
+  return{v:2,sr,firstSound,lastSound,duration:x.length/sr,pulseBpm:bpmPas||pulseBpm,compound,steady,maxDev,segs,beats:bt,down,scores,beatFeat:{bC,bE,bB}};
 }
 
 /* Bangun bar dari beat map + usulan section */
+/* A.potong = indeks ketukan tempat bar baru mulai setelah bar pendek (2/4). Hasil .ketuk = {indeks bar: jumlah ketukan}. */
 function mmeBars(A,beatsPerBar,down,shift){
-  const bt=A.beats.map(t=>t+(shift||0)),B=beatsPerBar;
+  const geser=(shift||0)+(A.v>=2?0:0.0307);   // analisis versi lama menaruh ketukan 31 ms terlalu awal
+  const bt=A.beats.map(t=>t+geser),B=beatsPerBar;
   let d=((down%B)+B)%B;
-  const starts=[];for(let i=d;i<bt.length;i+=B)starts.push(i);
+  const pot=B===4&&A.potong?A.potong.map(q=>q+((down-A.down)%B)):[];
+  const starts=[],isi=[];for(let i=d;i<bt.length;){starts.push(i);const q=pot.find(x=>x>i&&x<i+B),nx=q===undefined?i+B:q;isi.push(nx-i);i=nx}
   /* bar penuh dari beat; bar awal sebelum ketukan 1 pertama diekstrapolasi */
-  const barT=starts.map(i=>bt[i]),beatIdx=starts.slice();
+  const barT=starts.map(i=>bt[i]),beatIdx=starts.slice(),bd=bt.length>1?(bt[bt.length-1]-bt[0])/(bt.length-1):0.6;
   if(barT.length<2)return null;
-  while(barT[0]>Math.max(0.05,A.firstSound-0.05)){const L=barT[1]-barT[0];barT.unshift(barT[0]-L);beatIdx.unshift(null)}
+  while(barT[0]>Math.max(0.05,A.firstSound-0.05)){const L=isi[0]===B?barT[1]-barT[0]:bd*B;barT.unshift(barT[0]-L);beatIdx.unshift(null);isi.unshift(B)}
   /* buang bar setelah suara habis, sisakan 1 bar ekor */
   while(barT.length>2&&barT[barT.length-2]>A.lastSound)barT.pop();
-  if(barT[barT.length-1]<A.lastSound){const L=barT[barT.length-1]-barT[barT.length-2];while(barT[barT.length-1]<A.lastSound)barT.push(barT[barT.length-1]+L)}
-  return{barT,total:barT.length-1};
+  if(barT[barT.length-1]<A.lastSound){const L=bd*B;while(barT[barT.length-1]<A.lastSound)barT.push(barT[barT.length-1]+L)}
+  const ketuk={};for(let i=0;i<barT.length-1;i++)if(isi[i]&&isi[i]!==B)ketuk[i]=isi[i];
+  return{barT,total:barT.length-1,ketuk};
 }
 function mmeSections(A,bars,B){
   const {bC,bE,bB}=A.beatFeat,bt=A.beats,nb=bt.length,T=bars.total,barT=bars.barT;

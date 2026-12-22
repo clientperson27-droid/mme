@@ -7,7 +7,7 @@ import { Cloud } from '../core/cloud.js';
 import { Pemain, beatsDari } from '../core/pemain.js';
 import { Setelan, simpanSetelan } from '../core/setelan.js';
 import { mixdown, runAnalysis, ringkasAnalisis, decode } from '../core/engine.js';
-import { gridTetap, barSebelum, aturPre, petaDariWaktu, bersihBagian, fmtPresisi, bacaPresisi } from '../core/peta.js';
+import { gridTetap, gridUlang, isiUjung, rapikanKetuk, nomorBar, barSebelum, aturPre, petaDariWaktu, bersihBagian, fmtPresisi, bacaPresisi } from '../core/peta.js';
 import { esc, uuid, sha256, extDari, namaBersih, warnaTrack, ukuran, debounce, bus, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
@@ -27,7 +27,8 @@ export const LangkahTrack = {
     const { id, E, isi } = S, s = S.lagu(), so = S.song, adaAudio = !!(so && so.tracks.length);
     const bm = s.beat_map || {}, mode = !adaAudio ? 'tanpa' : bm.mode === 'tetap' ? 'tetap' : bm.barT ? 'rekaman' : 'tetap';
     const pre = bm.pre || 0, beats = bm.beats || beatsDari(s.meter);
-    const T0 = bm.tetap || { bpm: +s.bpm || 90, beat1: bm.barT ? bm.barT[pre] : 0 };
+    const T0 = bm.tetap || { bpm: +s.bpm || 90, beat1: bm.barT ? (so ? so.barT[pre] : bm.barT[pre]) : 0 };
+    const ketuk0 = rapikanKetuk(bm.ketuk, beats) || {}, bpmAsli = () => { const t = so && so.barT, n = t ? t.length - 1 : 0; if (!(s.analysis && s.analysis.steady) || n < 4) return Math.round((+s.bpm || 90) * 100) / 100; let k = 0; for (let i = pre; i < n; i++) k += so.ketukBar(i); return Math.round(60000 * k / (t[n] - t[pre])) / 1000; };
     isi.innerHTML = `${adaAudio ? '<div data-arr></div>' : ''}<div class="st-grid">
       <div class="tumpuk">
         <section class="panel" aria-labelledby="h-lagu"><h3 id="h-lagu">Lagu</h3><form class="form" data-f style="margin-top:10px">
@@ -52,6 +53,8 @@ export const LangkahTrack = {
               <button class="btn sorot" type="button" data-gelombang>${ic('audio-waveform')} Atur ketukan 1 di gelombang…</button>` : ''}
             ${adaAudio ? `<div class="baris-tg"><button class="btn kecil tg-btn" type="button" data-pre aria-pressed="${pre > 0}">${ic(pre > 0 ? 'circle-check' : 'circle', 'sm')} Click sebelum ketukan 1</button>
               <span class="mut kecil">${pre > 0 ? pre + ' bar sebelum ketukan 1 ikut diberi click (bar −' + pre + ' … −1).' : 'Audio sebelum ketukan 1 ikut terdengar dengan click.'}</span></div>
+              <div class="bar-pendek"><div><b>Bar pendek</b><p class="mut kecil">Untuk lagu yang di tengahnya ada bar ${beats === 4 ? '2/4' : 'dengan jumlah ketukan lain'}. Bar sesudahnya ikut bergeser, jadi click dan chord tetap pas.</p></div>
+                <div class="chip-baris">${Object.keys(ketuk0).map(Number).sort((a, b) => a - b).map(i => `<span class="chip warn">bar ${i + 1} · ${ketuk0[i]} ketukan${S.bisa ? `<button type="button" data-hapusketuk="${i}" aria-label="Hapus bar pendek ${i + 1}">${ic('x', 'sm')}</button>` : ''}</span>`).join('')}${S.bisa ? `<button class="btn kecil" type="button" data-tambahketuk>${ic('plus', 'sm')} Bar pendek</button>` : ''}</div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-analisis>${ic('wand-sparkles')} Analisis tempo otomatis</button></div>` : ''}
           </div>
           ${mode === 'rekaman' && s.analysis ? `<div class="sub-panel"><p class="mut kecil" style="margin:0 0 8px">${infoAnalisis(s.analysis, bm, so ? so.total : 0)}</p><div data-grid></div></div>` : ''}
@@ -86,14 +89,14 @@ export const LangkahTrack = {
 
     /* ---------- tempo ---------- */
     const dur = () => (E.song && E.tracks.length ? Math.max(...E.tracks.map(t => t.buffer.duration)) : 0);
-    const state = { bpm: +T0.bpm || 90, beat1: +T0.beat1 || 0, pre, sub: bm.sub || 1, meter: s.meter || '4/4' };
-    async function simpanTetap(pesan, ulangGambar) {
+    const state = { bpm: +T0.bpm || 90, beat1: +T0.beat1 || 0, pre, sub: bm.sub || 1, meter: s.meter || '4/4', ketuk: ketuk0 };
+    async function simpanTetap(pesan, ulangGambar, tetapBar) {
       const was = E.playing; if (was) Pemain.stop();
       const bt = beatsDari(state.meter), barDur = 60 / state.bpm * bt;
       if (state.pre > 0) state.pre = barSebelum(state.beat1, barDur);
-      const lama = E.song, barT = gridTetap({ bpm: state.bpm, beats: bt, beat1: state.beat1, pre: state.pre, dur: dur() });
-      const secs = lama && lama.barT ? petaDariWaktu(lama.sections, lama.barT, barT) : (s.sections || []).map(bersihBagian);
-      await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, sections: secs, beat_map: { mode: 'tetap', tetap: { bpm: +state.bpm.toFixed(3), beat1: +state.beat1.toFixed(4) }, pre: state.pre, barT, beats: bt, sub: state.sub, grid: bm.grid || { down: 0, shift: 0 } } });
+      const lama = E.song, K = rapikanKetuk(state.ketuk, bt), barT = gridTetap({ bpm: state.bpm, beats: bt, beat1: state.beat1, pre: state.pre, dur: dur(), ketuk: K });
+      const secs = lama && lama.barT && !tetapBar ? petaDariWaktu(lama.sections, lama.barT, barT) : isiUjung((lama ? lama.sections : s.sections || []).map(bersihBagian), barT.length - 1);
+      await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, sections: secs, beat_map: { mode: 'tetap', tetap: { bpm: +state.bpm.toFixed(3), beat1: +state.beat1.toFixed(4) }, pre: state.pre, v: 2, barT, beats: bt, ketuk: K || undefined, sub: state.sub, grid: bm.grid || { down: 0, shift: 0 } } });
       S.catatSig(); await S.muatUlang(); if (ulangGambar) S.gambarUlang(); else if (b1In) b1In.value = fmtPresisi(state.beat1); S.pesan(pesan || ''); if (was) Pemain.main();
     }
     async function simpanTanpaAudio() { await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, beat_map: { beats: beatsDari(state.meter), sub: state.sub } }); S.catatSig(); await S.muatUlang(); S.kepala(); }
@@ -109,7 +112,7 @@ export const LangkahTrack = {
       const m = e.target.closest('[data-mode]');
       if (m && m.dataset.mode !== mode) {
         if (m.dataset.mode === 'rekaman') { if (!s.analysis) return analisisOtomatis(); await DB.simpan('songs', { id, beat_map: Object.assign({}, bm, { mode: 'rekaman' }) }); return ubahGrid('ulang'); }
-        state.bpm = Math.round((+s.bpm || 90) * 100) / 100; state.beat1 = bm.barT ? bm.barT[pre] : 0; return simpanTetap('Tempo tetap aktif. Atur ketukan 1 bila click belum pas.', true);
+        state.bpm = bpmAsli(); state.beat1 = so ? so.barT[pre] : 0; return simpanTetap('Tempo tetap aktif. Atur ketukan 1 bila click belum pas.', true);
       }
       const g = e.target.closest('[data-geser]'); if (g) { state.beat1 = Math.max(0, state.beat1 + +g.dataset.geser * 60 / state.bpm); return simpanTetap(); }
       const ms = e.target.closest('[data-ms]'); if (ms) { state.beat1 = Math.max(0, state.beat1 + +ms.dataset.ms); return simpanTetap(); }
@@ -122,11 +125,32 @@ export const LangkahTrack = {
         const so2 = E.song, len = so2.barT[pre + 1] - so2.barT[pre], k = on ? barSebelum(so2.barT[pre], len) : 0;
         if (on && !k) return toast('Ketukan 1 sudah di awal audio.');
         const barT = aturPre(so2.barT, pre, k), secs = (s.sections || []).map(bersihBagian); if (secs[0]) secs[0].bars = Math.max(1, secs[0].bars + k - pre);
-        await DB.simpan('songs', { id, sections: secs, beat_map: Object.assign({}, bm, { barT, pre: k }) }); S.catatSig(); await S.muatUlang(); S.gambarUlang(); return;
+        await DB.simpan('songs', { id, sections: secs, beat_map: Object.assign({}, bm, { barT, pre: k, v: 2 }) }); S.catatSig(); await S.muatUlang(); S.gambarUlang(); return;
       }
+      const hk = e.target.closest('[data-hapusketuk]'); if (hk) { const K = Object.assign({}, ketuk0); delete K[hk.dataset.hapusketuk]; return ubahKetuk(K, 'Bar ' + (+hk.dataset.hapusketuk + 1) + ' kembali ' + beats + ' ketukan.'); }
+      if (e.target.closest('[data-tambahketuk]')) return tambahKetuk();
       if (e.target.closest('[data-analisis]')) return analisisOtomatis();
       if (e.target.closest('[data-pisah]')) return bukaPemisah(id);
     });
+    /** Bar pendek: penanda bagian tetap di nomor bar yang sama; garis bar sesudahnya bergeser. */
+    async function ubahKetuk(K, pesan) {
+      if (mode === 'tetap') { state.ketuk = K; return simpanTetap(pesan, true, true); }
+      const was = E.playing; if (was) Pemain.stop();
+      const so2 = E.song, barT = gridUlang(so2.barT, beats, pre, ketuk0, K, dur());
+      await DB.simpan('songs', { id, sections: isiUjung(so2.sections.map(bersihBagian), barT.length - 1), beat_map: Object.assign({}, bm, { mode: 'rekaman', v: 2, barT, ketuk: rapikanKetuk(K, beats) || undefined }) });
+      S.catatSig(); await S.muatUlang(); S.gambarUlang(); S.pesan(pesan); if (was) Pemain.main();
+    }
+    function tambahKetuk() {
+      const i = E.info(), kini = Math.max(1, i ? nomorBar(i.bar, pre) : 1), pil = [1, 2, 3, 4, 5, 6, 7].filter(n => n !== beats);
+      const d = dialog({ judul: 'Tambah bar pendek', lebar: 440, isi: `<p style="margin-top:0">Bar mana yang jumlah ketukannya beda? Cari dengan mendengar click: bar pendek ada tepat sebelum click mulai terasa terbalik (ketukan 1 jatuh di ketukan 3).</p>
+        <div class="form-2"><label class="f"><span>Nomor bar</span><input class="in num" data-nb type="number" min="1" max="${so.total - pre}" value="${kini}"></label>
+        <label class="f"><span>Jumlah ketukan</span><select class="in" data-nk>${pil.map(n => `<option value="${n}" ${n === (beats === 2 ? 1 : 2) ? 'selected' : ''}>${n}${beats === 4 && n === 2 ? ' (2/4)' : ''}</option>`).join('')}</select></label></div>
+        <p class="mut kecil" style="margin-bottom:0">Penanda bagian tetap di nomor bar yang sama.</p>`, kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>Tambah</button>' });
+      d.el.querySelector('[data-ok]').onclick = () => {
+        const b = Math.round(+d.el.querySelector('[data-nb]').value), n = +d.el.querySelector('[data-nk]').value; if (!(b >= 1 && b <= so.total - pre)) return toast('Nomor bar 1 sampai ' + (so.total - pre) + '.', 'bad');
+        d.tutup(); ubahKetuk(Object.assign({}, ketuk0, { [b - 1]: n }), 'Bar ' + b + ' sekarang ' + n + ' ketukan. Dengarkan click dari bagian itu.');
+      };
+    }
     async function analisisOtomatis() {
       if (!E.tracks.length) return toast('Butuh audio lagu untuk analisis.', 'bad');
       if (s.beat_map && s.beat_map.mode === 'tetap' && !(await konfirmasi('Analisis otomatis mengganti tempo & ketukan 1 yang sudah diatur manual. Lanjut?', { ok: 'Analisis' }))) return;
@@ -135,24 +159,31 @@ export const LangkahTrack = {
         const mono = await mixdown(E.tracks.map(t => t.buffer)), A = ringkasAnalisis(await runAnalysis(mono, {}));
         const bt = 4, bars = window.mmeBars(A, bt, A.down, 0); if (!bars) throw new Error('ketukan tidak terdeteksi');
         const lama = E.song, secs = lama ? petaDariWaktu(lama.sections, lama.barT, bars.barT) : window.mmeSections(A, bars, bt);
-        await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(1), meter: A.compound ? '12/8' : '4/4', sections: secs, beat_map: { mode: 'rekaman', barT: bars.barT.map(x => +x.toFixed(4)), beats: bt, sub: A.compound ? 3 : 1, grid: { down: A.down, shift: 0 }, pre: 0 } });
-        S.catatSig(); await S.muatUlang(); S.gambarUlang(); S.pesan('Tempo ±' + A.pulseBpm.toFixed(1) + ' BPM. Cek click sambil dengar; atur penanda bagian di langkah 3.');
+        await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: A.compound ? '12/8' : '4/4', sections: secs, beat_map: { mode: 'rekaman', v: 2, barT: bars.barT.map(x => +x.toFixed(4)), beats: bt, ketuk: rapikanKetuk(bars.ketuk, bt) || undefined, sub: A.compound ? 3 : 1, grid: { down: A.down, shift: 0 }, pre: 0 } });
+        S.catatSig(); await S.muatUlang(); S.gambarUlang(); const pd = Object.keys(bars.ketuk || {}).map(i => +i + 1); S.pesan('Tempo ' + (A.steady ? '' : '±') + (+A.pulseBpm.toFixed(2)) + ' BPM.' + (pd.length ? ' Ada bar pendek 2/4 di bar ' + pd.join(' dan ') + '.' : '') + ' Cek click sambil dengar; atur penanda bagian di langkah 3.');
       } catch (er) { S.pesan(''); toast('Analisis gagal: ' + er.message, 'bad'); }
     }
     async function ubahGrid(a, v, meterBaru) {
+      if (a === 'shL' || a === 'shR' || a === 'sub') return geserGrid(a, v);
       const s2 = S.lagu(), bm2 = s2.beat_map || {}, g = Object.assign({ down: 0, shift: 0 }, bm2.grid || {}, { beats: bm2.beats || 4, sub: bm2.sub || 1 });
       let A = s2.analysis; const lama = E.song;
       if (a === 'downL') g.down--; else if (a === 'downR') g.down++;
-      else if (a === 'shL' || a === 'shR') g.shift = +(g.shift + (a === 'shL' ? -0.01 : 0.01)).toFixed(3);
       else if (a === 'beats') { g.beats = v; g.down = 0; } else if (a === 'sub') g.sub = v;
       else if (a === 'half' || a === 'double') { S.pesan('Menganalisis ulang…'); const mono = await mixdown(E.tracks.map(t => t.buffer)); A = ringkasAnalisis(await runAnalysis(mono, { pulseBpm: A.pulseBpm * (a === 'half' ? 0.5 : 2) })); g.down = A.down; }
       const was = E.playing; if (was) Pemain.stop();
       const bars = window.mmeBars(A, g.beats, g.down, g.shift); if (!bars) return toast('Ketukan tidak terdeteksi.', 'bad');
       const k = bm2.pre || 0, barT = k ? aturPre(bars.barT.map(x => +x.toFixed(4)), 0, k) : bars.barT.map(x => +x.toFixed(4));
       const secs = lama ? petaDariWaktu(lama.sections, lama.barT, barT) : s2.sections;
-      await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(1), meter: meterBaru || (g.sub === 3 ? g.beats * 3 + '/8' : g.beats + '/4'), beat_map: { mode: 'rekaman', barT, beats: g.beats, sub: g.sub, grid: { down: g.down, shift: g.shift }, pre: k }, sections: secs });
-      S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang(); S.pesan(a === 'shL' || a === 'shR' ? 'Click digeser.' : 'Ketukan dihitung ulang. Cek lagi penanda bagian.');
+      await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: meterBaru || (g.sub === 3 ? g.beats * 3 + '/8' : g.beats + '/4'), beat_map: { mode: 'rekaman', v: 2, barT, beats: g.beats, ketuk: rapikanKetuk(bars.ketuk, g.beats) || undefined, sub: g.sub, grid: { down: g.down, shift: g.shift }, pre: k }, sections: secs });
+      S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang(); S.pesan('Ketukan dihitung ulang. Cek lagi penanda bagian.');
       if (was) Pemain.main();
+    }
+    /** Geser click ±10 ms atau ganti ketukan kecil tanpa menghitung ulang ketukan (bar pendek yang diatur sendiri tetap). */
+    async function geserGrid(a, v) {
+      const bm2 = S.lagu().beat_map || {}, was = E.playing, dt = a === 'shL' ? -0.01 : a === 'shR' ? 0.01 : 0; if (was) Pemain.stop();
+      const grid = Object.assign({ down: 0, shift: 0 }, bm2.grid || {}); grid.shift = +(grid.shift + dt).toFixed(3);
+      await DB.simpan('songs', { id, beat_map: Object.assign({}, bm2, { mode: 'rekaman', v: 2, barT: E.song.barT.map(t => +(t + dt).toFixed(4)), grid, sub: a === 'sub' ? v : bm2.sub || 1 }) });
+      S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang(); S.pesan(dt ? 'Click digeser.' : 'Ketukan kecil diganti.'); if (was) Pemain.main();
     }
     const gEl = $('[data-grid]', isi); if (gEl) alatGrid(gEl, Object.assign({ beats: bm.beats || 4, sub: bm.sub || 1 }, bm.grid || {}), ubahGrid);
 

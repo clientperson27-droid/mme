@@ -113,13 +113,13 @@ export const Impor = {
     function bangun(petaBaru) {
       const bars = window.mmeBars(A, grid.beats, grid.down, grid.shift); if (!bars) throw new Error('ketukan lagu tidak terdeteksi');
       if (petaBaru || !secs) secs = window.mmeSections(A, bars, grid.beats);
-      song = makeSong({ id: '__impor', name: meta.title, bpm: +A.pulseBpm.toFixed(1), beats: grid.beats, sub: grid.sub, barT: bars.barT, sections: secs, tracks: files.map((x, i) => ({ name: x.name, buffer: bufs[i], vol: 0.85, output: x.output })) });
+      song = makeSong({ id: '__impor', name: meta.title, bpm: +A.pulseBpm.toFixed(2), beats: grid.beats, ketuk: bars.ketuk, sub: grid.sub, barT: bars.barT, sections: secs, tracks: files.map((x, i) => ({ name: x.name, buffer: bufs[i], vol: 0.85, output: x.output })) });
       secs = song.sections.map(x => ({ name: x.name, bars: x.bars, note: x.note || '' }));
     }
     function tampilHasil(dtAna, dtTotal) {
       const durasi = song.barT[song.total] - song.barT[0];
       hasil.innerHTML = `<div class="tumpuk">
-        <div class="ringkas"><div><span class="label">Tempo</span><b>±${A.pulseBpm.toFixed(1)} BPM</b></div><div><span class="label">Birama</span><b data-meter>${grid.beats}/${grid.sub === 3 ? '8 triol' : '4'}</b></div><div><span class="label">Durasi</span><b>${fmt(durasi)}</b></div><div><span class="label">Bar</span><b data-total>${song.total}</b></div><div><span class="label">Waktu analisis</span><b>${dtAna} dtk</b></div></div>
+        <div class="ringkas"><div><span class="label">Tempo</span><b>${A.steady ? '' : '±'}${+A.pulseBpm.toFixed(A.steady ? 2 : 1)} BPM</b></div><div><span class="label">Birama</span><b data-meter>${grid.beats}/${grid.sub === 3 ? '8 triol' : '4'}</b></div><div><span class="label">Durasi</span><b>${fmt(durasi)}</b></div><div><span class="label">Bar</span><b data-total>${song.total}</b></div><div><span class="label">Waktu analisis</span><b>${dtAna} dtk</b></div></div>
         <div class="info">${ic('audio-waveform')}<div data-info>${infoAnalisis(A, grid, song.total)}</div></div>
         <div class="panel"><div class="panel-kepala"><h3>Beat map & peta lagu</h3><button class="btn kecil utama" data-dengar>${ic('play', 'sm')} Dengar dengan click</button></div>
           <canvas class="gelombang" data-cv style="height:150px" aria-label="Gelombang lagu dengan blok section"></canvas>
@@ -176,8 +176,8 @@ export const Impor = {
         L.push(['song_tracks', { id: uuid(), team_id: Sesi.tim, song_id: id, name: x.name.trim() || 'Track ' + (i + 1), color: x.color, file_hash: hash, file_ext: extDari(x.f.name), file_size: x.f.size, mime: x.f.type || '', duration: +bufs[i].duration.toFixed(2), vol: 0.85, output: x.output, position: i, uploaded: false }]);
       }
       const meter = grid.sub === 3 ? (grid.beats * 3) + '/8' : grid.beats + '/4';
-      L.unshift(['songs', { id, team_id: Sesi.tim, title: meta.title.trim(), artist: meta.artist.trim(), song_key: meta.song_key.trim(), bpm: +A.pulseBpm.toFixed(1), meter, duration: +(song.barT[song.total] - song.barT[0]).toFixed(2), tags: meta.tags.trim(), color: meta.color, notes: '',
-        beat_map: { barT: song.barT.map(v => +v.toFixed(4)), beats: grid.beats, sub: grid.sub, grid: { down: grid.down, shift: grid.shift } }, sections: secs, chart: '', analysis: ringkasAnalisis(A), mix: null }]);
+      L.unshift(['songs', { id, team_id: Sesi.tim, title: meta.title.trim(), artist: meta.artist.trim(), song_key: meta.song_key.trim(), bpm: +A.pulseBpm.toFixed(2), meter, duration: +(song.barT[song.total] - song.barT[0]).toFixed(2), tags: meta.tags.trim(), color: meta.color, notes: '',
+        beat_map: { v: 2, barT: song.barT.map(v => +v.toFixed(4)), beats: grid.beats, ketuk: song.ketuk && Object.keys(song.ketuk).length ? song.ketuk : undefined, sub: grid.sub, grid: { down: grid.down, shift: grid.shift } }, sections: secs, chart: '', analysis: ringkasAnalisis(A), mix: null }]);
       await DB.simpanBanyak(L);
       await Berkas.mintaPermanen();
       toast('Lagu disimpan (' + ukuran(ukuranTotal) + ').' + (DEMO ? '' : ' Audio diunggah ke tim di latar.'), 'ok');

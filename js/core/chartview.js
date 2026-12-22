@@ -28,20 +28,22 @@ export class ChartView {
     const el = this.el, o = this.o, c = this.chart; this.last = {};
     this.tampil();
     if (!c || !c.blocks.length) { el.innerHTML = '<div class="kosong"><b>Belum ada chord untuk lagu ini.</b>' + (o.kosong || 'Buka langkah Chord & Lirik untuk menempel chord & lirik.') + '</div>'; this.peta = []; return; }
-    const line = l => {
-      if (l.bar) return '<div class="cl co br">' + '<span class="bs">|</span>' + l.cells.map(cell => '<span class="bcell">' + cell.map(x => x === '%' ? '<b class="pc">%</b>' : '<b>' + esc(this.tp(x)) + '</b>').join(' ') + '</span><span class="bs">|</span>').join('') + '</div>';
+    const pendek = b => { const n = o.ketuk && b != null ? o.ketuk(b) : 0; return n && n !== o.beats ? '<sup class="kt" title="Bar ' + n + ' ketukan">' + n + '/4</sup>' : ''; };
+    const line = (l, awal) => {
+      if (l.bar) return '<div class="cl co br">' + '<span class="bs">|</span>' + l.cells.map((cell, q) => '<span class="bcell">' + pendek(awal == null ? null : awal + q) + cell.map(x => x === '%' ? '<b class="pc">%</b>' : '<b>' + esc(this.tp(x)) + '</b>').join(' ') + '</span><span class="bs">|</span>').join('') + '</div>';
       return '<div class="cl' + (l.co ? ' co' : '') + (l.segs.some(x => x.c) ? '' : ' nc') + '">' + l.segs.map(x => '<span class="sg"><b>' + esc(x.c ? this.tp(x.c) : '') + '</b><span>' + esc(x.l) + '</span></span>').join('') + '</div>';
     };
     const S = o.sections || [], match = S.map(x => P().mmeFindBlock(c, x.name)), sinkron = match.some(Boolean);
     if (sinkron) {
-      el.innerHTML = S.map((x, i) => { const b = match[i]; return '<div class="cb" data-i="' + i + '" style="--c:var(--sec-' + i % 2 + ')"><h3><span>' + esc(x.name) + '</span><small>' + x.bars + ' bar</small><em></em></h3>' + (x.note ? '<div class="catatan">' + esc(x.note) + '</div>' : '') + (b && b.lines.length ? b.lines.map(line).join('') : '<p class="miss">Belum ada chord untuk bagian ini.</p>') + '</div>'; }).join('');
+      let acc = 0; const mulai = S.map(x => { const a = acc; acc += +x.bars || 0; return a; }), baris = (b, i) => { let p = mulai[i]; return b.lines.map(l => { const h = line(l, p); if (l.bar) p += l.cells.length; return h; }).join(''); };
+      el.innerHTML = S.map((x, i) => { const b = match[i]; return '<div class="cb" data-i="' + i + '" style="--c:var(--sec-' + i % 2 + ')"><h3><span>' + esc(x.name) + '</span><small>' + x.bars + ' bar</small><em></em></h3>' + (x.note ? '<div class="catatan">' + esc(x.note) + '</div>' : '') + (b && b.lines.length ? baris(b, i) : '<p class="miss">Belum ada chord untuk bagian ini.</p>') + '</div>'; }).join('');
       this.peta = [...el.querySelectorAll('.cb')].map((bEl, i) => {
         const lines = [...bEl.querySelectorAll('.cl')], ev = P().mmeLinimasa ? P().mmeLinimasa(match[i], S[i].bars) : [];
         const chordEl = lines.map(l => [...l.querySelectorAll('b')].filter(b => b.textContent.trim()));
         return { el: bEl, lines, ev, chordEl };
       });
     } else {
-      el.innerHTML = (S.length ? '<p class="miss">Nama bagian di chart belum cocok dengan peta lagu, jadi chart belum ikut lagu. Samakan namanya, mis. "Verse 1" dan "Chorus".</p>' : '') + c.blocks.map(b => '<div class="cb"><h3><span>' + esc(b.name) + '</span></h3>' + b.lines.map(line).join('') + '</div>').join('');
+      el.innerHTML = (S.length ? '<p class="miss">Nama bagian di chart belum cocok dengan peta lagu, jadi chart belum ikut lagu. Samakan namanya, mis. "Verse 1" dan "Chorus".</p>' : '') + c.blocks.map(b => '<div class="cb"><h3><span>' + esc(b.name) + '</span></h3>' + b.lines.map(l => line(l)).join('') + '</div>').join('');
       this.peta = [];
     }
     this.sinkron = sinkron; this.cocok = match.filter(Boolean).length;

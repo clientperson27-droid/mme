@@ -92,7 +92,7 @@ export const Panggung = {
       const k = $('[data-kunci]', pg); if (k) k.textContent = s.song_key ? (window.mmeTpKey ? window.mmeTpKey(s.song_key, n) : s.song_key) : (n > 0 ? '+' + n : String(n));
       const c = $('[data-capo]', pg); if (c) c.value = String(+p.capo || 0);
     }
-    function setChart() { const it = items[idx], s = lagu(it.song_id), p = pref(it.song_id) || {}; cv.set({ teks: s.chart || '', sections: E.song.sections, tp: tpTotal(it), capo: +p.capo || 0, view: p.view || Setelan.tampil || 'semua', fs, autoscroll: true, kosong: 'Lagu ini belum punya chart. Isi di halaman lagu → Chord & Lirik.' }); }
+    function setChart() { const it = items[idx], s = lagu(it.song_id), p = pref(it.song_id) || {}; cv.set({ teks: s.chart || '', sections: E.song.sections, ketuk: E.song.ketukBar, beats: E.song.beats, tp: tpTotal(it), capo: +p.capo || 0, view: p.view || Setelan.tampil || 'semua', fs, autoscroll: true, kosong: 'Lagu ini belum punya chart. Isi di halaman lagu → Chord & Lirik.' }); }
     async function simpanPref(songId, ubah) {
       const p0 = pref(songId);
       await DB.simpan('user_song_prefs', Object.assign({ id: p0 ? p0.id : uuid(), team_id: Sesi.tim, email: Sesi.email, song_id: songId, transpose: 0, capo: 0, font: 0, view: 'semua', notes: '' }, p0 || {}, ubah));
@@ -183,7 +183,7 @@ export const Panggung = {
     function kirimLive(paksa) {
       if (!live || !E.song) return;
       const i = E.info(), it = items[idx];
-      const m = { song_id: it.song_id, idx, bar: i.bar, playing: i.playing, pre: !!i.pre, startBar: E.startBar || 0, f: i.f || 0, bl: E.song.barLen(i.bar) / E.rate, beats: E.song.beats, nextI: i.nextI, hot: i.hot, lbl: i.lbl, loop: E.loop, tp: it.transpose || 0 };
+      const m = { song_id: it.song_id, idx, bar: i.bar, playing: i.playing, pre: !!i.pre, startBar: E.startBar || 0, f: i.f || 0, bl: E.song.barLen(i.bar) / E.rate, beats: i.cur ? E.song.ketukBar(i.bar) : E.song.beats, nextI: i.nextI, hot: i.hot, lbl: i.lbl, loop: E.loop, tp: it.transpose || 0 };
       const key = [m.song_id, m.bar, m.playing, m.pre, m.nextI, m.hot, m.lbl].join('|');
       if (!paksa && key === lastSend) return; lastSend = key; live.kirim(m);
     }
@@ -204,7 +204,7 @@ export const Panggung = {
       $('[data-chsub]', pg).textContent = cv.chart ? (cv.sinkron ? '' : 'Nama bagian chart belum cocok') : 'Belum ada chart';
       const pre = s.pre || 0;
       $('[data-bb]', pg).textContent = i.pre ? '−' + (+Setelan.countIn || 1) + '.' + (i.beat + 1) : i.cur ? nomorBar(i.bar, pre) + '.' + (Math.max(0, i.beat) + 1) : nomorBar(sec ? sec.start : 0, pre) + '.1';
-      $('[data-dots]', pg).innerHTML = Array.from({ length: s.beats }, (_, k) => `<i class="${i.playing && k <= i.beat ? 'on' : ''}${k === 0 ? ' satu' : ''}"></i>`).join('');
+      $('[data-dots]', pg).innerHTML = Array.from({ length: i.cur ? s.ketukBar(i.bar) : s.beats }, (_, k) => `<i class="${i.playing && k <= i.beat ? 'on' : ''}${k === 0 ? ' satu' : ''}"></i>`).join('');
       $('[data-st]', pg).textContent = E.loop ? (E.exitReq ? 'Keluar loop' : 'Loop · ' + (E.secOf(E.loop.start) || {}).name) : i.playing ? 'Main' : 'Siap';
       $('[data-st]', pg).classList.toggle('loop', !!E.loop);
       $('[data-stsub]', pg).textContent = ['Click ' + (Setelan.klikOn === false ? 'mati' : 'nyala'), 'Aba-aba ' + (Setelan.cues ? 'nyala' : 'mati'), Setelan.mode === 'split' ? 'Split' : 'Stereo', Pemain.tempo() !== 100 ? 'Tempo ' + Pemain.tempo() + '%' : ''].filter(Boolean).join(' · ');

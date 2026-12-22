@@ -13,6 +13,7 @@ export function makeSong(o) {
   }
   const total = barT.length - 1;
   const song = Object.assign({}, o, { sub: o.sub || 1, barT, total, barLen: b => { b = Math.max(0, Math.min(b, total - 1)); return barT[b + 1] - barT[b]; }, barDur: (barT[total] - barT[0]) / total });
+  const K = o.ketuk || {}, P = o.pre || 0; song.ketukBar = b => K[b - P] || song.beats;      // jumlah ketukan bar b (bar 2/4 di lagu 4/4 = 2)
   setSections(song, o.sections || []);
   return song;
 }
@@ -190,9 +191,9 @@ export class Engine {
     const s = this.song, now = this.ctx.currentTime;
     if (t < now - 0.003) this.late++;
     if (it.kind === 'end') { this.endTime = t; this.nextItem = null; if (this.run) this.fadeRun(this.run, t, 1.5); return; }
-    const bd = (it.kind === 'pre' ? s.barLen(this.startBar) : s.barLen(it.bar)) / this.rate, beat = bd / s.beats, sub = this.opt.sub ? s.sub : 1;
+    const pra = it.kind === 'pre', nk = pra ? s.beats : s.ketukBar(it.bar), beat = s.barLen(pra ? this.startBar : it.bar) / s.ketukBar(pra ? this.startBar : it.bar) / this.rate, bd = beat * nk, sub = this.opt.sub ? s.sub : 1;
     const klik = it.kind === 'pre' || this.secOf(it.bar).klik !== false;      // click bisa dimatikan per bagian
-    if (klik) for (let i = 0; i < s.beats; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
+    if (klik) for (let i = 0; i < nk; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
     if (it.kind === 'pre') {
       if (this.opt.hitung === false) { /* count-in click saja (aba-aba dimatikan / pilihan Click saja) */ }
       else if (it.speak === 'full') for (let i = 0; i < Math.min(4, s.beats); i++) this.cue('c' + (i + 1), t + i * beat);
@@ -205,12 +206,7 @@ export class Engine {
       this.run.nextBar = b + 1; this.prevBar = b; this.jadwalOto(b, t, bd);
       this.spans.push({ t0: t, t1: t + bd, kind: 'song', bar: b });
       this.log.push([+t.toFixed(4), b]); if (this.log.length > 400) this.log.shift();
-      const nb = this.peek(b);
-      if (this.opt.cues && nb != null && s.starts.has(nb)) {
-        const k = this.cueFor(this.secOf(nb));
-        if (k === 'hitung') for (let i = 0; i < Math.min(4, s.beats); i++) this.cue('c' + (i + 1), t + i * beat);
-        else if (k) this.ucap(k, t, beat, s.beats);
-      }
+      if (this.opt.cues) for (const [q, k] of this.rencanaAba(b, beat)) this.cue(k, t + q * beat);
       this.nextItem = { kind: 'cont' };
     }
     this.nextTime = t + bd;
@@ -232,6 +228,39 @@ export class Engine {
     if (!this.playing || this.prevBar == null) return;
     const now = this.ctx.currentTime, sec = this.secOf(this.prevBar);
     for (const tr of this.tracks) { const { v } = levelOto(sec, tr.id); if (tr.lv === v) continue; const g = tr.au.gain, x = g.value; g.cancelScheduledValues(now); g.setValueAtTime(x, now); g.linearRampToValueAtTime(v, now + 0.05); tr.lv = v; }
+  }
+  /** Bar-bar yang akan dimainkan setelah bar b (memperhitungkan lompat, loop, dan keluar vamp). */
+  depan(b, n) {
+    const T = this.song.total, L = []; let c = b, jump = this.jump, loop = this.loop, keluar = this.exitReq;
+    while (L.length < n) {
+      let x;
+      if (jump != null) { x = jump; jump = null; }
+      else if (loop && keluar) { x = loop.end < T ? loop.end : null; loop = null; }
+      else if (loop) x = c + 1 >= loop.end || c + 1 < loop.start ? loop.start : c + 1;
+      else x = c + 1 < T ? c + 1 : null;
+      if (x == null) break; L.push(x); c = x;
+    }
+    return L;
+  }
+  /** Aba-aba yang jatuh di bar b: [[ketukan ke-, suara]].
+   *  "Kata saja": nama bagian di ketukan 1 bar terakhir. "Nama + hitungan": nama satu bar lebih awal, lalu hitungan PENUH
+   *  1-2-3-4 (mengikuti birama) tepat sebelum bagian dimulai, juga bila bar sebelumnya bar pendek 2/4. */
+  rencanaAba(b, beat) {
+    const s = this.song, B = [b].concat(this.depan(b, 4)), o = [0], isi = s.ketukBar(b), out = [], n = Math.min(4, s.beats);
+    for (let k = 1; k < B.length; k++) o[k] = o[k - 1] + s.ketukBar(B[k - 1]);
+    const taruh = (q, k) => { if (q > -1e-6 && q < isi - 1e-6) out.push([q, k]); };
+    for (let k = 1; k < B.length; k++) {
+      if (!s.starts.has(B[k])) continue;
+      const key = this.cueFor(this.secOf(B[k])); if (!key) continue;
+      if (key !== 'hitung' && this.opt.gaya !== 'katahitung') { taruh(o[k - 1], key); continue; }
+      const mulai = o[k] - s.beats; for (let i = 0; i < n; i++) taruh(mulai + i, 'c' + (i + 1));
+      if (key === 'hitung') continue;
+      let m = -1; for (let j = 0; j < k; j++) if (o[j] <= mulai - 1) m = j; if (m < 0) continue;      // tidak ada bar sebelum hitungan: hitungan saja
+      const pj = (this.cueBufs[key] || {}).duration || 0; if (m > 0 && (mulai - o[m]) * beat < pj + 0.05) m--;
+      let tabrak = false; for (let j = m + 1; j < k; j++) if (s.starts.has(B[j]) && this.cueFor(this.secOf(B[j]))) tabrak = true;   // bar itu dipakai menghitung bagian lain (bagian 1 bar)
+      if (!tabrak) taruh(o[m], key);
+    }
+    return out;
   }
   peek(b) {
     const T = this.song.total;
@@ -281,17 +310,10 @@ export class Engine {
     if (!k || !this.cueBufs || !Object.keys(this.cueBufs).length || this.cueBufs[k] || !/\d$/.test(k)) return k;
     return k.replace(/\d+$/, '');             // nomor tanpa suara (mis. Verse 5) → kata saja
   }
-  /** Kata aba-aba di ketukan 1, lalu (gaya "kata + hitungan") angka di ketukan berikutnya yang tidak bertabrakan dengan katanya. */
-  ucap(k, t, beat, beats) {
-    this.cue(k, t);
-    if (this.opt.gaya !== 'katahitung') return;
-    const pj = (this.cueBufs[k] || {}).duration || 0;
-    for (let i = 1; i < Math.min(4, beats); i++) if (i * beat >= pj + 0.04) this.cue('c' + (i + 1), t + i * beat);
-  }
   /** Dengar satu bar click sekarang (pratinjau). */
   cobaKlik() { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.45; for (let i = 0; i < 4; i++) { this.shot(this.clicks[i ? 'lo' : 'hi'], t + i * b, this.clickBus); if (this.opt.sub) this.shot(this.clicks.sub, t + (i + 0.5) * b, this.clickBus); } }
   /** Dengar satu aba-aba sekarang (pratinjau di editor). */
-  coba(k) { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.42; if (k === 'hitung') { for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + i * b); } else if (k) this.ucap(k, t, b, 4); }
+  coba(k) { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.42; if (k === 'hitung') { for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + i * b); } else if (k) { this.cue(k, t); if (this.opt.gaya === 'katahitung') { const m = Math.max(2, Math.ceil(((this.cueBufs[k] || {}).duration || 0) / b)); for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + (m + i) * b); } } }
   stop() {
     if (!this.playing) return;
     const p = this.pos();
@@ -311,7 +333,7 @@ export class Engine {
   pos() {
     if (!this.playing) return null;
     const c = this.ctx, t = c.currentTime - (c.outputLatency || 0) - this.lat;
-    for (const x of this.spans) if (t >= x.t0 && t < x.t1) { const f = (t - x.t0) / (x.t1 - x.t0); return Object.assign({}, x, { f, beat: Math.floor(f * this.song.beats) }); }
+    for (const x of this.spans) if (t >= x.t0 && t < x.t1) { const f = (t - x.t0) / (x.t1 - x.t0); return Object.assign({}, x, { f, beat: Math.floor(f * (x.kind === 'song' ? this.song.ketukBar(x.bar) : this.song.beats)) }); }
     return { kind: 'wait' };
   }
   refBar() { const p = this.pos(); if (p && p.kind === 'song') return p.bar; return this.playing ? this.startBar : this.cursor; }
@@ -380,8 +402,22 @@ export function keMono(ctx, buf) {
   for (let i = 0; i < d.length; i++) d[i] = (a[i] + b[i]) * 0.5;
   return m;
 }
+/** Ketukan 1 & bar pendek (2/4) dari pergantian chord. Gagal/terlalu lama → hasil analisis tempo saja. */
+function cariKetukan1(mono, A) {
+  const off = A.beats.findIndex(t => t >= 0), bt = A.beats.slice(Math.max(0, off)); if (off < 0 || bt.length < 48) return Promise.resolve(A);
+  return new Promise(res => {
+    let w; const selesai = () => { clearTimeout(tm); try { w.terminate(); } catch (e) { } res(A); }, tm = setTimeout(() => selesai(), 60000);
+    try {
+      w = new Worker('js/chord-worker.js'); w.onerror = selesai;
+      w.onmessage = e => { const h = e.data.ok && e.data.hasil; if (h && h.down >= 0) { A.down = h.down + off; A.potong = h.potong.map(q => q + off); } selesai(); };
+      const x = new Float32Array(mono.data); w.postMessage({ x, sr: mono.sr, beatT: Float64Array.from(bt.concat([2 * bt[bt.length - 1] - bt[bt.length - 2]])), beatsPerBar: 4, op: { cariKetukan: true } }, [x.buffer]);
+    } catch (e) { selesai(); }
+  });
+}
+/** Analisis lagu: tempo & ketukan, lalu ketukan 1 dan bar pendek (lagu bertriol/6-8 dilewati). */
+export async function runAnalysis(mono, opt) { const A = await analisisTempo(mono, opt); return A.compound ? A : cariKetukan1(mono, A); }
 /** Analisis tempo & ketukan di Web Worker (cadangan: thread utama) */
-export function runAnalysis(mono, opt) {
+function analisisTempo(mono, opt) {
   return new Promise((res, rej) => {
     const x = new Float32Array(mono.data);
     const cadangan = () => { try { res(window.mmeAnalyze(mono.data, mono.sr, opt)); } catch (err) { rej(err); } };
@@ -395,7 +431,7 @@ export function runAnalysis(mono, opt) {
 }
 /** Ringkas hasil analisis untuk disimpan (tanpa data per ketukan yang besar) */
 export function ringkasAnalisis(A) {
-  return { sr: A.sr, firstSound: A.firstSound, lastSound: A.lastSound, duration: A.duration, pulseBpm: A.pulseBpm, compound: A.compound, steady: A.steady, maxDev: A.maxDev, segs: A.segs, beats: A.beats.map(v => +v.toFixed(4)), down: A.down };
+  return { sr: A.sr, firstSound: A.firstSound, lastSound: A.lastSound, duration: A.duration, pulseBpm: A.pulseBpm, compound: A.compound, steady: A.steady, maxDev: A.maxDev, segs: A.segs, beats: A.beats.map(v => +v.toFixed(4)), down: A.down, v: A.v, potong: A.potong && A.potong.length ? A.potong : undefined };
 }
 /** Puncak gelombang (untuk lajur track) */
 export function puncak(buf, n) {

@@ -15,9 +15,16 @@ function fft(re, im) {
     for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < h; k++) { const p = i + k, q = p + h, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
   }
 }
+/* Padatkan 12 kelas nada relatif terhadap yang terkuat (bukan nilai mutlak): rekaman jadi yang keras dulu membuat
+   semua kelas nada hampir sama besar, sehingga seluruh lagu terbaca satu chord. */
+const padat = (v, k) => { let m = 0; for (let j = 0; j < 12; j++) if (v[j] > m) m = v[j]; if (m <= 1e-9) { v.fill(0); return; } const s = 1 / Math.log1p(k); for (let j = 0; j < 12; j++) v[j] = Math.log1p(v[j] / m * k) * s; };
 const med = (a) => { const b = Float32Array.from(a).sort(); return b[b.length >> 1]; };
 
-function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
+function deteksi(x, sr, beatT, beatsPerBar, bassSinyal, op) {
+  // beatsPerBar: angka, atau daftar jumlah ketukan tiap bar (lagu dengan bar pendek 2/4)
+  const nKet = beatT.length - 1, isiBar = Array.isArray(beatsPerBar) || ArrayBuffer.isView(beatsPerBar) ? Array.from(beatsPerBar) : Array(Math.ceil(nKet / beatsPerBar)).fill(beatsPerBar);
+  const awalBar = []; { let a = 0; for (const n of isiBar) { if (a >= nKet) break; awalBar.push([a, Math.min(nKet, a + n)]); a += n; } }
+  const kuat = new Uint8Array(nKet + 1); for (const [a, z] of awalBar) { kuat[a] = 1; if (z - a >= 4) kuat[a + ((z - a) >> 1)] = 1; }   // tempat chord biasa berganti: ketukan 1 dan tengah bar
   const adaBass = !!(bassSinyal && bassSinyal.length);
   const N = 4096, HOP = 1024, nb = N / 2, win = new Float32Array(N);
   for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
@@ -31,7 +38,7 @@ function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
   const chroma = new Float32Array(nF * 12), bass = new Float32Array(nF * 12), rms = new Float32Array(nF);
   const col = new Float32Array(M);
   const reB = new Float32Array(N), imB = new Float32Array(N);
-  const spekBass = f => { const c = Math.round((f * HOP + N / 2) / D) - N / 2; for (let i = 0; i < N; i++) { reB[i] = (xb[c + i] || 0) * win[i]; imB[i] = 0; } fft(reB, imB); const bsx = bass.subarray(f * 12, f * 12 + 12); for (let k = 1; k < nb; k++) if (bassBin[k] >= 0) bsx[bassBin[k]] += Math.sqrt(reB[k] * reB[k] + imB[k] * imB[k]); for (let j = 0; j < 12; j++) bsx[j] = Math.log1p(bsx[j] * 20); };
+  const spekBass = f => { const c = Math.round((f * HOP + N / 2) / D) - N / 2; for (let i = 0; i < N; i++) { reB[i] = (xb[c + i] || 0) * win[i]; imB[i] = 0; } fft(reB, imB); const bsx = bass.subarray(f * 12, f * 12 + 12); for (let k = 1; k < nb; k++) if (bassBin[k] >= 0) bsx[bassBin[k]] += Math.sqrt(reB[k] * reB[k] + imB[k] * imB[k]); padat(bsx, 5); };
   const spek = f => { const o = f * HOP; let e = 0; for (let i = 0; i < N; i++) { const v = (x[o + i] || 0); re[i] = v * win[i]; im[i] = 0; e += v * v; } rms[f] = Math.sqrt(e / N); fft(re, im); const m = new Float32Array(nb); for (let k = 0; k < nb; k++) m[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]); return m; };
   for (let f = 0; f < nF + (M >> 1); f++) {
     if (f < nF) ring.push(spek(f)); if (ring.length > M) ring.shift();
@@ -43,7 +50,7 @@ function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
       for (let j = 0; j < ring.length; j++) col[j] = ring[j][k];
       ch[pcBin[k]] += (ring.length >= 3 ? med(col.subarray(0, ring.length)) : col[0]) * wBin[k];
     }
-    for (let j = 0; j < 12; j++) ch[j] = Math.log1p(ch[j] * 20);
+    padat(ch, 6);
     spekBass(g);
   }
   // rata-rata per ketukan
@@ -72,18 +79,19 @@ function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
     for (let r = 0; r < 12; r++) for (let m = 0; m < 2; m++) {
       const T = TPL[r * 2 + m], t3 = (r + (m ? 3 : 4)) % 12, t5 = (r + 7) % 12; let s = 0;
       for (let j = 0; j < 12; j++) s += cz[j] / nz * T[j];
-      if (bmax > 0) { const br = bs[r] / bmax; s += (adaBass ? 1.0 * br * Math.min(1, bJelas * 6) : 0.22 * br * Math.min(1, bJelas * 3)); if (broot !== r && (broot === t3 || broot === t5)) s += 0.02; }
+      if (bmax > 0) { const br = bs[r] / bmax; s += (adaBass ? 1.0 * br * Math.min(1, bJelas * 6) : 0.45 * br * Math.min(1, bJelas * 3)); if (broot !== r && (broot === t3 || broot === t5)) s += 0.02; }
       emit[b * S + r * 2 + m] = s;
     }
     emit[b * S + 24] = BE[b] / maxE < 0.04 ? 0.9 : -0.5;              // N = tidak ada chord (hening)
   }
+  if (op && op.cariKetukan) return cariKetukan(emit, S, nBeat, nada => (nada === 24 ? 'N' : NAMA_S[nada >> 1] + (nada & 1 ? 'm' : '')));
   // Viterbi
   const viterbi = (bonus) => {
-    const beta = 14, stay = Math.log(0.9), move = Math.log(0.1 / (S - 1)), dp = new Float32Array(S), nx = new Float32Array(S), back = new Uint8Array(Math.max(1, nBeat) * S);
+    const beta = 34, stay = Math.log(0.9), pindah = [Math.log(0.003 / (S - 1)), Math.log(0.1 / (S - 1))], dp = new Float32Array(S), nx = new Float32Array(S), back = new Uint8Array(Math.max(1, nBeat) * S);
     const E = (b, s) => emit[b * S + s] + (bonus ? bonus[s] : 0);
     for (let s = 0; s < S; s++) dp[s] = beta * E(0, s);
     for (let b = 1; b < nBeat; b++) {
-      let best = -1e9, bi = 0; for (let s = 0; s < S; s++) if (dp[s] > best) { best = dp[s]; bi = s; }
+      const move = pindah[kuat[b]]; let best = -1e9, bi = 0; for (let s = 0; s < S; s++) if (dp[s] > best) { best = dp[s]; bi = s; }
       for (let s = 0; s < S; s++) { const a = dp[s] + stay, c = best + move; if (a >= c) { nx[s] = a; back[b * S + s] = s; } else { nx[s] = c; back[b * S + s] = bi; } nx[s] += beta * E(b, s); }
       dp.set(nx);
     }
@@ -106,8 +114,8 @@ function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
   const flat = [5, 10, 3, 8, 1, 6].includes(majKey) && majKey !== 6, nama = st => st === 24 ? 'N' : (flat ? NAMA_F : NAMA_S)[st >> 1] + (st & 1 ? 'm' : '');
   // ringkas per bar
   const bars = [];
-  for (let i = 0; i + 1 <= Math.ceil(nBeat / beatsPerBar); i++) {
-    const a = i * beatsPerBar, z = Math.min(nBeat, a + beatsPerBar), seg = Array.from(path.slice(a, z));
+  for (const [a, z] of awalBar) {
+    const seg = Array.from(path.slice(a, z));
     if (!seg.length) break;
     const mayor = arr => { const h = {}; let m = arr[0], c = 0; for (const v of arr) { h[v] = (h[v] || 0) + 1; if (h[v] > c) { c = h[v]; m = v; } } return m; };
     const half = Math.ceil(seg.length / 2), A = mayor(seg.slice(0, half)), B = mayor(seg.slice(half));
@@ -117,8 +125,47 @@ function deteksi(x, sr, beatT, beatsPerBar, bassSinyal) {
   return { key: (flat ? NAMA_F : NAMA_S)[key.pc] + (key.minor ? 'm' : ''), bars };
 }
 
+/* Ketukan 1 & bar pendek dari pergantian chord. Chord biasanya berganti di ketukan 1, kadang di ketukan 3, jarang di 2/4.
+   Bar 2 ketuk (2/4) hanya dicari bila lagu punya potongan chord yang berulang dengan jarak ganjil setengah bar
+   (2 mod 4): tanda pasti ada bar pendek di antaranya. Letaknya dipilih yang membuat ulangan itu sejajar lagi dan
+   pergantian chord paling sering jatuh di ketukan 1. */
+function cariKetukan(emit, S, n, nama) {
+  const beta = 34, GANTI = [0.6, 0.01, 0.3, 0.01], st = GANTI.map(x => Math.log(1 - x)), mv = GANTI.map(x => Math.log(x / (S - 1)));
+  /** Viterbi chord untuk letak garis bar yang sudah ditentukan. fase(b) = posisi ketukan 0-3. */
+  const jalan = (d, potong, lacak) => {
+    let dp = new Float64Array(S), nx = new Float64Array(S), geser = d, k = 0; const back = lacak ? new Uint8Array(Math.max(1, n) * S) : null;
+    for (let s = 0; s < S; s++) dp[s] = beta * emit[s];
+    for (let b = 1; b < n; b++) {
+      if (k < potong.length && b === potong[k]) { geser = b; k++; }
+      const p = ((b - geser) % 4 + 4) % 4; let m = -1e18, mi = 0; for (let s = 0; s < S; s++) if (dp[s] > m) { m = dp[s]; mi = s; }
+      const c = m + mv[p], o = b * S; for (let s = 0; s < S; s++) { const a = dp[s] + st[p]; if (a >= c) { nx[s] = a + beta * emit[o + s]; if (lacak) back[o + s] = s; } else { nx[s] = c + beta * emit[o + s]; if (lacak) back[o + s] = mi; } }
+      const t = dp; dp = nx; nx = t;
+    }
+    let k2 = 0; for (let s = 1; s < S; s++) if (dp[s] > dp[k2]) k2 = s; const nilai = dp[k2]; if (!lacak) return { nilai };
+    const ch = new Uint8Array(n); for (let b = n - 1; b >= 0; b--) { ch[b] = k2; k2 = back[b * S + k2]; } return { nilai, ch };
+  };
+  let down = 0, dasar = null; for (let d = 0; d < 4; d++) { const h = jalan(d, [], true); if (!dasar || h.nilai > dasar.nilai) { dasar = h; down = d; } }
+  const ch = dasar.ch, W = 32, ulang = [], ganti = new Uint16Array(n + 1); for (let i = 1; i < n; i++) ganti[i + 1] = ganti[i] + (ch[i] !== ch[i - 1] ? 1 : 0);
+  for (let L = 16; L < n - W; L++) {
+    const cs = new Uint16Array(n - L + 1); for (let i = 0; i < n - L; i++) cs[i + 1] = cs[i] + (ch[i] === ch[i + L] && ch[i] !== 24 ? 1 : 0);
+    for (let i = 0; i + W <= n - L;) { if (cs[i + W] - cs[i] >= 0.86 * W && ganti[i + W] - ganti[i] >= 5) { let j = i + W; while (j < n - L && cs[j + 1] - cs[j - 15] >= 13) j++; ulang.push([i, j, L]); i = j; } else i++; }
+  }
+  const total = ulang.reduce((a, [i, j]) => a + j - i, 0);
+  const cocok = potong => { if (!total) return 1; const f = new Uint8Array(n); for (const q of potong) for (let i = q; i < n; i++) f[i] ^= 2; let ok = 0; for (const [i, j, L] of ulang) for (let k = i; k < j; k++) if ((f[k + L] - f[k] + L + 8) % 4 === 0) ok++; return ok / total; };
+  let potong = [], yakin = cocok([]);
+  if (ulang.some(u => u[2] % 4 === 2) && yakin < 0.8) {
+    const nilai = (d, P) => jalan(d, P).nilai + 80 * cocok(P); let best = { v: nilai(down, []), d: down, P: [] };
+    for (const d of [down, (down + 2) % 4]) for (let q = d + 14; q < n - 12; q += 4) {
+      const v1 = nilai(d, [q]) - 3; if (v1 > best.v) best = { v: v1, d, P: [q] };
+      for (let r = q + 18; r < n - 12; r += 4) { const c = cocok([q, r]); if (c < yakin + 0.3) continue; const v = nilai(d, [q, r]) - 6; if (v > best.v) best = { v, d, P: [q, r] }; }
+    }
+    const c = cocok(best.P); if (best.P.length && c > yakin + 0.3 && c >= 0.8) { potong = best.P; down = best.d % 4; yakin = c; }
+  }
+  return { down, potong, yakin, ulang: ulang.length, chord: Array.from(jalan(down, potong, true).ch, nama) };
+}
+
 onmessage = e => {
-  try { const d = e.data; postMessage({ ok: true, hasil: deteksi(d.x, d.sr, d.beatT, d.beatsPerBar || 4, d.xb || null) }); }
+  try { const d = e.data; postMessage({ ok: true, hasil: deteksi(d.x, d.sr, d.beatT, d.barB || d.beatsPerBar || 4, d.xb || null, d.op) }); }
   catch (err) { postMessage({ ok: false, m: err.message || String(err) }); }
 };
 if (typeof module !== 'undefined') module.exports = { deteksi };

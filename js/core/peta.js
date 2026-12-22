@@ -38,10 +38,35 @@ export function bersihBagian(x) {
 }
 
 /** Grid tempo tetap: barT dari BPM, ketukan per bar, waktu ketukan 1, jumlah bar sebelum 1 (pre), durasi audio. */
-export function gridTetap({ bpm, beats, beat1, pre, dur }) {
-  const bd = 60 / Math.max(20, Math.min(320, +bpm || 90)) * (beats || 4), b1 = Math.max(0, +beat1 || 0), k = Math.max(0, pre | 0);
+export function gridTetap({ bpm, beats, beat1, pre, dur, ketuk }) {
+  const q = 60 / Math.max(20, Math.min(320, +bpm || 90)), bd = q * (beats || 4), b1 = Math.max(0, +beat1 || 0), k = Math.max(0, pre | 0), K = rapikanKetuk(ketuk, beats || 4);
+  if (K) {                                                     // ada bar pendek: susun bar demi bar
+    const T = Array.from({ length: k + 1 }, (_, i) => +(b1 + (i - k) * bd).toFixed(4)); let t = b1;
+    for (let i = 0; i < 2000 && (i === 0 || t < (dur || 0) - 0.02 * bd); i++) { t += q * (K[i] || beats || 4); T.push(+t.toFixed(4)); }
+    return T;
+  }
   const n = Math.max(1, Math.ceil(Math.max(0, (dur || 0) - b1) / bd - 0.02));
   return Array.from({ length: k + n + 1 }, (_, i) => +(b1 + (i - k) * bd).toFixed(4));
+}
+/** Bar dengan jumlah ketukan berbeda (mis. bar 2/4 di lagu 4/4): { indeks bar dari ketukan 1 (mulai 0): jumlah ketukan } atau null. */
+export function rapikanKetuk(k, beats) {
+  if (!k || typeof k !== 'object') return null; const o = {};
+  for (const i of Object.keys(k)) { const b = Math.round(+i), n = Math.round(+k[i]); if (b >= 0 && b < 2000 && n >= 1 && n <= 12 && n !== beats) o[b] = n; }
+  return Object.keys(o).length ? o : null;
+}
+/** Sisa 1–2 bar di ujung lagu (gema/hening) masuk ke bagian terakhir, bukan jadi bagian "Sisa". */
+export function isiUjung(secs, total) {
+  const n = secs.reduce((a, x) => a + (+x.bars || 0), 0), d = total - n; if (secs.length > 1 && d > 0 && d <= 2) secs[secs.length - 1].bars += d; return secs;
+}
+/** Bangun ulang grid hasil rekaman bila satu bar dipendekkan/dipanjangkan: ketukan tetap, garis bar sesudahnya bergeser. */
+export function gridUlang(barT, beats, pre, lama, baru, dur) {
+  const T = [], n = barT.length - 1, K = rapikanKetuk(lama, beats) || {}, B = rapikanKetuk(baru, beats) || {}; pre = pre || 0;
+  for (let i = pre; i < n; i++) { const m = K[i - pre] || beats, L = (barT[i + 1] - barT[i]) / m; for (let j = 0; j < m; j++) T.push(barT[i] + j * L); } T.push(barT[n]);
+  const q = T.length > 1 ? (T[T.length - 1] - T[0]) / (T.length - 1) : 0.6, out = barT.slice(0, pre); let a = 0, i = 0;
+  while (a < T.length) { out.push(T[a]); a += B[i++] || beats; }
+  const akhir = Math.max(+dur || 0, barT[n]) - 0.02 * q * beats; if (out.length < pre + 2) out.push(out[out.length - 1] + q * beats);
+  while (out[out.length - 1] < akhir) out.push(out[out.length - 1] + q * (B[out.length - 1 - pre] || beats));
+  return out.map(x => +x.toFixed(4));
 }
 /** Berapa bar dibutuhkan agar audio sebelum ketukan 1 ikut terdengar dengan click. */
 export const barSebelum = (beat1, barDur) => (beat1 > 0.05 && barDur > 0 ? Math.ceil(beat1 / barDur - 0.001) : 0);

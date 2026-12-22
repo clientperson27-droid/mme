@@ -77,7 +77,7 @@ export const Pengaturan = {
           ${baris('Click Before 1', 'Bar click tambahan saat mulai dari awal (untuk intro a cappella)', seg('acap', [[0, 'Mati'], [1, '1 bar'], [2, '2 bar']], Setelan.acap))}
           ${baris('Ketukan kecil', 'Click 1/8 atau triol bila lagu memakainya', saklar('sub', Setelan.sub, 'Ketukan kecil'))}
           ${baris('Aba-aba suara', 'Nama section diucapkan di in-ear 1 bar sebelum section dimulai', saklar('cues', Setelan.cues, 'Aba-aba suara'))}
-          ${baris('Gaya aba-aba', 'Kata saja: "Chorus". Kata + hitungan: "Chorus… 3, 4" (angka di ketukan setelah katanya selesai).', seg('gayaAba', [['kata', 'Kata saja'], ['katahitung', 'Kata + hitungan']], Setelan.gayaAba === 'katahitung' ? 'katahitung' : 'kata'))}
+          ${baris('Gaya aba-aba', 'Nama + hitungan penuh: "Chorus" disebut satu bar lebih awal, lalu 1-2-3-4 tepat sebelum bagian dimulai. Nama saja: tanpa hitungan.', seg('gayaAba', [['katahitung', 'Nama + 1-2-3-4'], ['kata', 'Nama saja']], Setelan.gayaAba === 'katahitung' ? 'katahitung' : 'kata'))}
           <div data-paket>${paketHtml()}</div>
           ${baris('Volume click', '', slider('klik', Setelan.klik, 0, 100, 'Volume click'))}
           ${baris('Volume aba-aba', '', slider('aba', Setelan.aba, 0, 100, 'Volume aba-aba'))}

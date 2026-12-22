@@ -72,5 +72,6 @@ export function infoAnalisis(A, g, total) {
   const lo = Math.min(...A.segs), hi = Math.max(...A.segs);
   const meter = A.compound ? 'terasa bertriol (12/8 atau 6/8)' : 'lurus (4/4)';
   const tempo = A.steady ? '<b>stabil</b>, seperti direkam pakai click.' : (hi - lo >= 0.8 ? '<span class="peringatan">bergeser ' + lo.toFixed(0) + '–' + hi.toFixed(0) + ' BPM</span> (rekaman tanpa click). Click mengikuti beat map lagu.' : 'sedikit bervariasi. Click mengikuti beat map lagu.');
-  return 'Tempo <b>±' + A.pulseBpm.toFixed(1) + ' BPM</b>, ' + meter + '. Tempo ' + tempo + ' ' + total + ' bar. Peta lagu adalah <b>usulan otomatis</b>: cek sambil dengar.';
+  const pd = (A.potong || []).length;
+  return 'Tempo <b>' + (A.steady ? '' : '±') + (+A.pulseBpm.toFixed(A.steady ? 2 : 1)) + ' BPM</b>, ' + meter + '. Tempo ' + tempo + ' ' + total + ' bar.' + (pd ? ' Ditemukan <b>' + pd + ' bar pendek (2/4)</b> dari pola chord yang berulang.' : '') + ' Peta lagu adalah <b>usulan otomatis</b>: cek sambil dengar.';
 }

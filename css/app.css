@@ -610,3 +610,7 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .daftar-poin{margin:10px 0;padding-left:20px;display:grid;gap:8px}
 [data-paket]>.baris-set:last-child{border-bottom:1px solid var(--line-soft)}
 @media (max-width:560px){[data-paket] .baris-set{flex-wrap:wrap}[data-paket] .baris-set .teks{flex:1 1 100%}}
+.gabung.bungkus .in{flex:1 0 116px}
+.bar-pendek{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px}.bar-pendek p{margin:2px 0 0}
+.chip-baris{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.chip-baris .chip button{background:none;border:0;color:inherit;cursor:pointer;padding:10px;margin:-10px -9px -10px 0;display:inline-flex}
+.bcell .kt{font:700 .5em/1 var(--f-h);color:var(--warn);margin-right:4px;vertical-align:super}

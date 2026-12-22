@@ -120,7 +120,9 @@ export const EditLagu = {
     });
     gambarLangkah();
     /* perubahan dari server (perangkat lain): muat ulang bila data lagu ini berubah */
-    const sig = () => { const s = lagu(id); return s ? [s.updated_at, trackLagu(id).map(t => t.id + t.updated_at + Berkas.ada(t.file_hash)).join()].join('|') : 'x'; };
+    /* tanda isi (bukan waktu ubah): gema simpanan sendiri dari server dan status unggah tidak menggambar ulang halaman */
+    const kanon = v => (Array.isArray(v) ? '[' + v.map(kanon).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== null).map(k => k + ':' + kanon(v[k])).join() + '}' : JSON.stringify(v ?? null));
+    const sig = () => { const s = lagu(id); return s ? kanon([['title', 'artist', 'song_key', 'meter', 'tags', 'color', 'notes', 'beat_map', 'sections', 'chart', 'mix'].map(k => s[k] || null), +s.bpm || 0, trackLagu(id).map(t => [t.id, t.name, t.color, t.output, t.position, t.file_hash, !!Berkas.ada(t.file_hash), langkah === 'track' && !!t.uploaded])]) : 'x'; };
     let sigLama = sig();
     ctx.onData(async () => {
       if (!lagu(id)) return pergi('/lagu');

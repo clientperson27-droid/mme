@@ -43,7 +43,7 @@ export const Ikut = {
       const p = pref(songId) || {}, tp = nadaAudio(s, tpSetlist) + (+p.transpose || 0);     // nada lagu + setlist + pribadi
       $('[data-judul]', ik).textContent = s.title;
       $('[data-key]', ik).textContent = s.song_key ? 'Kunci ' + window.mmeTpKey(s.song_key, tp) : (tp ? (tp > 0 ? '+' : '') + tp : 'Kunci –');
-      cv.set({ teks: s.chart || '', sections: model.sections, tp, capo: +p.capo || 0, view: Setelan.tampil, fs: +p.font || Setelan.fs, kosong: 'Lagu ini belum punya chart.' });
+      cv.set({ teks: s.chart || '', sections: model.sections, ketuk: model.ketukBar, beats: model.beats, tp, capo: +p.capo || 0, view: Setelan.tampil, fs: +p.font || Setelan.fs, kosong: 'Lagu ini belum punya chart.' });
     }
     /** Hitung posisi sendiri dari pesan terakhir + beat map lagu (tampilan tetap mulus di antara pesan) */
     function infoDariLive() {

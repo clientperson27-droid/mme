@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.2.1
+# Panduan Instalasi Moelyana Music Editing · v1.2.2
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,25 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.2.2 (chord, tempo, dan ketukan otomatis lebih tepat, bar 2/4, aba-aba 1-2-3-4 penuh)
+
+Hanya frontend yang berubah. Apps Script dan Supabase **tidak** perlu disentuh.
+
+1. Salin **isi** folder `mme-update-v1.2.2` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.2.2"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.2.2 · server 1.1.1**.
+
+Yang baru:
+
+- **Deteksi chord** diperbaiki. Dulu rekaman yang keras sering terbaca satu chord saja dari awal sampai akhir, dan itu juga bahan untuk **Samakan dengan AI**.
+- **Samakan dengan AI** kini mencocokkan hasil AI dengan chord yang terdengar: bar yang bertentangan dibetulkan, dan teks tempelan yang kuncinya beda digeser ke kunci rekaman. Bila ada track Vokal, letak vokal ikut diberitahukan ke AI.
+- **Hasil AI selalu tampil**: dulu, bila sinkron berjalan saat AI masih bekerja, hasilnya tersimpan tetapi editor tetap menampilkan teks lama dan bisa menimpanya lagi. Kini halaman tidak digambar ulang selama proses berjalan.
+- **Analisis tempo**: ketukan tidak lagi 31 ms terlalu awal, tempo stabil dihitung dari seluruh lagu (mis. 88, bukan 87,9), dan ketukan 1 ditentukan dari pergantian chord.
+- **Bar pendek**: lagu 4/4 yang di tengahnya ada bar 2/4 kini didukung (langkah **Lagu & Track → Tempo & ketukan 1 → Bar pendek**). Analisis otomatis mencoba menemukannya sendiri.
+- **Aba-aba tiap bagian**: nama bagian disebut satu bar lebih awal, lalu **1-2-3-4 penuh** tepat sebelum bagian dimulai. Bisa diganti ke **Nama saja** di **Pengaturan → Click & aba-aba**.
+
+Lagu lama yang click-nya terasa kurang pas: buka langkah **Lagu & Track**, tekan **Analisis tempo otomatis**, lalu cek lagi penanda bagiannya.
 
 ## Pembaruan ke v1.2.1 (paket suara sendiri, tanda memuat, login lebih tahan, pan & In-ear lebih rapi)
 
