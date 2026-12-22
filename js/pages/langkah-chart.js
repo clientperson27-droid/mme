@@ -14,6 +14,7 @@ import { ic } from '../core/ikon.js';
 import { toast, sibuk, konfirmasi, dialog, tanya } from '../core/ui.js';
 import { pref } from './bersama.js';
 import { nadaLagu, teksGeser } from '../core/nada.js';
+import { warisiBagian } from '../core/mix.js';
 
 export const LangkahChart = {
   render(S) {
@@ -144,7 +145,7 @@ tak tempuh sewelas ewu kilometer</pre>
         kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" data-ok>Pakai penanda ini</button>' });
       d.el.querySelector('[data-ok]').onclick = async () => {
         d.tutup(); const lama = secs().map(bersihBagian);
-        await pakaiPeta(r.bagian); setC(ta.value);
+        await pakaiPeta(warisiBagian(r.bagian, lama)); setC(ta.value);
         bilahPeta(lama, 'Penanda bagian sekarang mengikuti chart (' + S.song.sections.length + ' bagian).');
       };
     }
@@ -187,7 +188,7 @@ tak tempuh sewelas ewu kilometer</pre>
         const gp = d.el.querySelector('[data-gantipeta]'), ubahPeta = !!(L && gp && gp.checked);
         const lama = ta.value, petaLama = ubahPeta ? so.sections.map(bersihBagian) : null;
         d.tutup();
-        if (ubahPeta) await pakaiPeta(L.map(x => ({ name: x.name, bars: x.bars, note: '' })));
+        if (ubahPeta) await pakaiPeta(warisiBagian(L.map(x => ({ name: x.name, bars: x.bars, note: '' })), petaLama));
         ta.value = cek.chart; setC(ta.value);
         const upd = { id, chart: ta.value }; if (o.kunci && !S.lagu().song_key) upd.song_key = o.kunci;
         await DB.simpan('songs', upd); S.catatSig(); S.kepala();

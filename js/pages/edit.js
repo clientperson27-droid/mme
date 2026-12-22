@@ -73,7 +73,7 @@ export const EditLagu = {
     let trkMuat = '';
     async function muat() {
       galatMuat = ''; trkMuat = trkSig();
-      try { const song = Pemain.laguId === id && E.song ? E.song : await Pemain.muat(id); pesan(song.tracks.length ? '' : 'Lagu tanpa audio: click dan aba-aba tetap jalan sesuai peta lagu.'); }
+      try { const song = Pemain.laguId === id && E.song ? E.song : await Pemain.muat(id); await Pemain.pastikanTempo(id); pesan(song.tracks.length ? '' : 'Lagu tanpa audio: click dan aba-aba tetap jalan sesuai peta lagu.'); }
       catch (e) { galatMuat = e.message; pesan(e.message); }
     }
     ctx.on('pesan', pesan);
@@ -87,7 +87,8 @@ export const EditLagu = {
     if (ctx.basi()) return;
     tp.gambarPeta(S.song);
     Pemain.kendali = { tandai: () => (S.tandai ? S.tandai() : Pemain.tandai()) };
-    ctx.saatLepas(() => { cancelAnimationFrame(raf); Pemain.kendali = null; if (lepasLangkah) lepasLangkah(); });
+    ctx.saatLepas(() => { cancelAnimationFrame(raf); Pemain.kendali = null; Pemain.lepasTempo();                                 // tempo latihan hanya selama halaman lagu ini terbuka
+      if (lepasLangkah) lepasLangkah(); });
     ctx.on('peta', sid => { if (sid === id) { tp.gambarPeta(S.song); S.saatPeta && S.saatPeta(); } });
 
     function frame() {

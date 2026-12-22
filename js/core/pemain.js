@@ -7,6 +7,7 @@ import { Setelan, pakaiMono } from './setelan.js';
 import { Sesi } from './sesi.js';
 import { bus } from './util.js';
 import { adaDialog } from './ui.js';
+import { tempoLagu, rapikanTempo } from './tempo.js';
 import { nadaLagu, rapikanNada, namaNada, siapkanNada, NADA_MEM, teksGeser } from './nada.js';
 
 const BUF = new Map();             // hash[~p<n>][:m] → AudioBuffer (cache decode; ~p<n> = nada digeser n semitone)
@@ -35,6 +36,7 @@ export const Pemain = {
     const E = this.E; if (!E) return;
     E.mode = Setelan.mode; E.swap = Setelan.swap; E.route();
     E.opt = { countIn: +Setelan.countIn, acap: +Setelan.acap, cues: !!Setelan.cues, sub: !!Setelan.sub, hitung: !!Setelan.cues && Setelan.hitungSuara !== false, gaya: Setelan.gayaAba === 'katahitung' ? 'katahitung' : 'kata' };
+    if (E.limiter || Setelan.limiter !== false) E.pasangLimiter(Setelan.limiter !== false).catch(() => { });
     const t = this.ctx.currentTime, jalan = this.ctx.state === 'running';
     const atur = (g, v) => { if (jalan) g.setTargetAtTime(v, t, 0.02); else { g.cancelScheduledValues(0); g.value = v; } };   // konteks berhenti: langsung, agar tidak tertahan
     atur(E.master.gain, Setelan.master / 100);
@@ -64,7 +66,7 @@ export const Pemain = {
     try {
       const rows = DB.semua('song_tracks').filter(t => t.song_id === songId).sort((a, b) => (a.position || 0) - (b.position || 0));
       for (const tr of rows) if (tr.file_hash && !Berkas.ada(tr.file_hash)) { bus.emit('memuat', { id: songId, on: true, teks: 'Mengunduh ' + tr.name + '…' }); await Cloud.unduh(tr); }
-      const mono = pakaiMono(), tracks = [], mix = Object.assign({}, row.mix || {}, op.mix || {});
+      const mono = pakaiMono(), tracks = [];
       const nada = op.nada != null ? rapikanNada(op.nada) : nadaLagu(row);
       if (nada) await siapkanNada(songId, nada, ab => decode(this.ctx, ab), x => bus.emit('memuat', { id: songId, on: true, teks: 'Menggeser nada ' + x.nama + ' (' + x.i + '/' + x.n + ', ' + teksGeser(nada) + ')… sekali saja, lalu tersimpan.' }));
       for (const tr of rows) {
@@ -81,11 +83,13 @@ export const Pemain = {
           if (mono) buf = keMono(this.ctx, buf);
           BUF.set(nm + (mono ? ':m' : ''), buf);
         }
-        const m = mix[tr.id] || {};
-        tracks.push({ id: tr.id, name: tr.name, color: tr.color, buffer: buf, vol: m.vol != null ? m.vol : (tr.vol != null ? +tr.vol : 0.85), mute: !!m.mute, output: m.output || tr.output || 'PA', pan: +m.pan || 0 });
+        const m = Object.assign({}, (row.mix || {})[tr.id], ((op.mix || {})[tr.id]));
+        tracks.push({ id: tr.id, name: tr.name, color: tr.color, buffer: buf, vol: m.vol != null ? m.vol : (tr.vol != null ? +tr.vol : 0.85), mute: !!m.mute, output: m.output || tr.output || 'PA', pan: +m.pan || 0, eq: m.eq || null });
       }
       const song = modelLagu(row, tracks); song.nada = nada;
-      this.E.setSong(song); this.laguId = songId; this.row = row; this.nada = nada;
+      const lanjut = this.tempoLaguId === songId && op.tempo == null;           // lagu sama dimuat ulang (mis. track diubah): tempo latihan tetap
+      this.E.setSong(song); this.laguId = songId; this.row = row; this.nada = nada; this.tempoLaguId = songId;
+      await this.aturTempo(op.tempo != null ? op.tempo : lanjut ? Math.round(this.E.rate * 100) : tempoLagu(row));
       this.bersihkanCache([songId].concat(op.simpan || []), nada);
       bus.emit('lagu', { id: songId });
       return song;
@@ -116,6 +120,16 @@ export const Pemain = {
     else { await E.play(); this.tahanLayar(); }
     bus.emit('transport');
   },
+  /** Tempo main dalam persen (100 = asli), langsung berlaku. Hanya di perangkat ini; tempo tim ada di songs.mix.tempo. */
+  async aturTempo(p) {
+    if (!this.E) return; p = rapikanTempo(p);
+    try { await this.E.aturTempo(p / 100); } catch (e) { bus.emit('pesan', 'Tempo tidak bisa diubah di browser ini: ' + e.message); try { await this.E.aturTempo(1); } catch (er) { } }
+    bus.emit('tempo', this.tempo());
+  },
+  /** Halaman lagu ditinggal: tempo latihan kembali ke asli supaya tidak terbawa ke lagu lain atau ke panggung. */
+  lepasTempo() { this.tempoLaguId = null; if (this.E && this.E.rate !== 1) { this.stop(); this.aturTempo(100); } },
+  async pastikanTempo(id) { if (this.tempoLaguId === id) return; this.tempoLaguId = id; await this.aturTempo(tempoLagu(DB.get('songs', id))); },
+  tempo() { return this.E ? Math.round(this.E.rate * 100) : 100; },
   stop() { if (this.E && this.E.playing) { this.E.stop(); this.lepasLayar(); bus.emit('transport'); } },
   async tahanLayar() { try { wake = await navigator.wakeLock.request('screen'); this.wakeStatus = 'aktif'; } catch (e) { this.wakeStatus = 'tidak tersedia'; } },
   lepasLayar() { try { wake && wake.release(); } catch (e) { } wake = null; },
@@ -128,8 +142,8 @@ export const Pemain = {
     const b = p.f < 0.5 ? p.bar : p.bar + 1;
     if (b <= 0 || b >= s.total || s.starts.has(b)) { bus.emit('pesan', 'Sudah ada batas section di bar ini.'); return; }
     let n = 1; for (const x of s.sections) if (/^Bagian baru/.test(x.name)) n++;
-    const salin = x => { const o = { name: x.name, bars: x.bars, note: x.note || '' }; if (x.cue) o.cue = x.cue; if (x.klik === false) o.klik = false; return o; };
-    const list = []; for (const x of s.sections) { if (b > x.start && b < x.end) { list.push(Object.assign(salin(x), { bars: b - x.start })); list.push({ name: 'Bagian baru ' + n, bars: x.end - b, note: '' }); } else list.push(salin(x)); }
+    const salin = x => { const o = { name: x.name, bars: x.bars, note: x.note || '' }; if (x.cue) o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.oto) o.oto = x.oto; return o; };
+    const list = []; for (const x of s.sections) { if (b > x.start && b < x.end) { list.push(Object.assign(salin(x), { bars: b - x.start })); list.push(Object.assign({ name: 'Bagian baru ' + n, bars: x.end - b, note: '' }, x.oto ? { oto: x.oto } : {})); } else list.push(salin(x)); }
     setSections(s, list);
     await DB.simpan('songs', { id: this.laguId, sections: list });
     bus.emit('peta', this.laguId);

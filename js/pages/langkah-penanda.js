@@ -12,6 +12,7 @@ import { esc, debounce, bus, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast, konfirmasi, tanya } from '../core/ui.js';
 import { petaDariChart } from '../core/samakan.js';
+import { warisiBagian } from '../core/mix.js';
 
 export const LangkahPenanda = {
   render(S) {
@@ -77,7 +78,7 @@ export const LangkahPenanda = {
           L.push(Object.assign(bersihBagian(x), { bars: b - x.start }));
           const idx = k + 1, dipakai = new Set(s.sections.map(y => y.name));
           const nama = rekam ? (nc[idx] || 'Bagian ' + (idx + 1)) : (nc[idx] && !dipakai.has(nc[idx]) ? nc[idx] : 'Bagian ' + (idx + 1));
-          L.push({ name: nama, bars: x.end - b, note: '' });
+          L.push(Object.assign({ name: nama, bars: x.end - b, note: '' }, x.oto ? { oto: x.oto } : {}));       // otomasi track berlanjut di potongan baru
         } else L.push(bersihBagian(x));
       });
       terapkan(L, 'Bagian "' + L[s.sections.findIndex(x => b > x.start && b < x.end) + 1].name + '" mulai di bar ' + nomorBar(b, s.pre) + '.');
@@ -107,7 +108,7 @@ export const LangkahPenanda = {
       const a = Math.round(+v); if (!(a >= 1 && a < x.bars)) return toast('Isi angka 1 sampai ' + (x.bars - 1) + '.', 'bad');
       const L = E.song.sections.map(bersihBagian), nc = namaChart(), dipakai = new Set(L.map(y => y.name));
       const nama = nc[k + 1] && !dipakai.has(nc[k + 1]) ? nc[k + 1] : 'Bagian ' + (k + 2);
-      L.splice(k, 1, Object.assign(bersihBagian(x), { bars: a }), { name: nama, bars: x.bars - a, note: '' });
+      L.splice(k, 1, Object.assign(bersihBagian(x), { bars: a }), Object.assign({ name: nama, bars: x.bars - a, note: '' }, x.oto ? { oto: x.oto } : {}));
       terapkan(L, x.name + ' dipisah: ' + a + ' + ' + (x.bars - a) + ' bar. Bagian baru "' + nama + '" mulai bar ' + nomorBar(x.start + a, E.song.pre) + '.');
       pilihBaris(k + 1);
     }
@@ -116,7 +117,7 @@ export const LangkahPenanda = {
       if (!r.bagian.length && !r.kurang.length) return toast('Chart masih kosong. Isi di langkah Chord & Lirik.', 'bad');
       if (r.kurang.length) return toast('Bagian ' + r.kurang.join(', ') + ' belum punya baris bar (| F | Dm |), jadi panjangnya belum bisa dihitung.', 'bad');
       if (s.sections.length > 1 && !(await konfirmasi('Ganti ' + s.sections.length + ' penanda sekarang dengan ' + r.bagian.length + ' bagian dari chart?' + (r.catatan ? ' ' + r.catatan : '') + ' Bisa diurungkan.', { ok: 'Ikuti chart' }))) return;
-      terapkan(r.bagian, 'Penanda mengikuti chart: ' + r.bagian.length + ' bagian.' + (r.catatan ? ' ' + r.catatan : ''));
+      terapkan(warisiBagian(r.bagian, s.sections.map(bersihBagian)), 'Penanda mengikuti chart: ' + r.bagian.length + ' bagian.' + (r.catatan ? ' ' + r.catatan : ''));
     }
     async function gantiNama(k) { const x = E.song.sections[k], n = await tanya({ judul: 'Ganti nama bagian', label: 'Nama bagian', nilai: x.name }); if (n && n.trim()) { const L = E.song.sections.map(bersihBagian); L[k].name = n.trim().slice(0, 40); terapkan(L, 'Nama diganti.'); } }
     isi.addEventListener('click', async e => {

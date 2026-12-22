@@ -1,3 +1,4 @@
+import { rapikanOto } from './mix.js';
 /* Peta lagu: jenis & warna bagian, grid tempo tetap, ketukan sebelum 1, pemindahan peta saat tempo berubah. */
 
 /** Jenis bagian dari namanya (dipakai untuk warna dan aba-aba otomatis). */
@@ -27,11 +28,12 @@ export const PILIHAN_ABA = [
   ['hitung', 'Hitungan 1-2-3-4'], ['none', 'Tanpa aba-aba']
 ];
 
-/** Salin bagian dengan semua atribut yang disimpan (nama, bar, catatan, aba-aba, click). */
+/** Salin bagian dengan semua atribut yang disimpan (nama, bar, catatan, aba-aba, click, otomasi track). */
 export function bersihBagian(x) {
   const o = { name: String(x.name || 'Bagian').slice(0, 40), bars: Math.max(1, Math.round(+x.bars || 1)), note: String(x.note || '').slice(0, 120) };
   if (x.cue && x.cue !== 'auto') o.cue = x.cue;
   if (x.klik === false) o.klik = false;
+  const oto = rapikanOto(x.oto); if (oto) o.oto = oto;
   return o;
 }
 

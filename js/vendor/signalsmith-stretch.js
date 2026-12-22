@@ -1,5 +1,6 @@
 /* Signalsmith Stretch Web 1.3.2 — https://github.com/Signalsmith-Audio/signalsmith-stretch
-   MIT License, (c) Signalsmith Audio Ltd. Dipakai untuk mengubah nada audio tanpa mengubah tempo. */
+   MIT License, (c) Signalsmith Audio Ltd. Dipakai untuk mengubah nada tanpa mengubah tempo, dan tempo tanpa mengubah nada.
+   Perubahan MME: metode mati(). */
 let module = {}, exports = {};
 
 var SignalsmithStretch = (() => {
@@ -52,6 +53,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 			}];
 			
 			let remoteMethods = {
+				mati: _ => { this.selesai = true; },	// MME: hentikan prosesor agar CPU dilepas saat tempo kembali 100%
 				configure: config => {
 					Object.assign(this.config, config);
 					this.configure();
@@ -235,6 +237,7 @@ function registerWorkletProcessor(Module, audioNodeKey) {
 		}
 
 		process(inputList, outputList, parameters) {
+			if (this.selesai) return false;
 			if (!this.wasmReady) {
 				outputList.forEach(output => {
 					output.forEach(channel => {

@@ -37,6 +37,7 @@ export const Pengaturan = {
           ${baris('Tukar kiri/kanan', Setelan.swap ? 'Kanan = in-ear, kiri = PA' : 'Kiri = in-ear, kanan = PA', saklar('swap', Setelan.swap, 'Tukar kiri dan kanan'))}
           ${baris('Tes sisi output', 'Bunyikan click di sisi in-ear, lalu nada di sisi PA.', `<span style="display:flex;gap:6px"><button class="btn kecil" data-tes="ear">${ic('ear', 'sm')} In-ear</button><button class="btn kecil" data-tes="pa">${ic('speaker', 'sm')} PA</button></span>`)}
           ${baris('Volume master', '', slider('master', Setelan.master, 0, 100, 'Volume master'))}
+          ${baris('Limiter', 'Menahan puncak suara di bawah −1 dB supaya tidak pecah di PA. Volume normal tidak berubah.', saklar('limiter', Setelan.limiter !== false, 'Limiter'))}
           ${baris('Hemat memori', 'Audio diubah ke mono agar 6 track muat di HP RAM 4 GB. Otomatis: aktif bila RAM ≤ 4 GB' + (navigator.deviceMemory ? ' (perangkat ini ±' + navigator.deviceMemory + ' GB)' : '') + '.', seg('hemat', [['auto', 'Otomatis'], ['on', 'Aktif'], ['off', 'Mati']], Setelan.hemat))}`),
         panel('click', 'Click & aba-aba', `${baris('Count-in', 'Bar click sebelum lagu mulai', seg('countIn', [[0, 'Mati'], [1, '1 bar'], [2, '2 bar']], Setelan.countIn))}
           ${baris('Suara hitungan', 'Suara "one, two, three, four" di bar count-in. Ikut mati bila Aba-aba suara dimatikan.', seg('hitungSuara', [['true', 'Click + suara'], ['false', 'Click saja']], String(Setelan.hitungSuara !== false)))}

@@ -3,6 +3,7 @@
 import { Pemain } from './pemain.js';
 import { Setelan, simpanSetelan } from './setelan.js';
 import { warnaBagian, nomorBar } from './peta.js';
+import { TEMPO_MIN, TEMPO_MAKS } from './tempo.js';
 import { esc, $, $$ } from './util.js';
 import { ic } from './ikon.js';
 
@@ -26,6 +27,7 @@ export function pasangTransport(el, o = {}) {
         <span class="tg"><button class="btn kecil" data-tg="klik" aria-pressed="${!!Setelan.klikOn}">Click</button><input type="range" min="0" max="100" value="${Setelan.klik}" data-vol="klik" aria-label="Volume click"></span>
         <label class="tg"><span class="sembunyi-hp mut kecil">Count-in</span><select class="in" data-ci aria-label="Count-in (bar)">${[0, 1, 2].map(n => `<option value="${n}" ${+Setelan.countIn === n ? 'selected' : ''}>${n ? n + ' bar' : 'Tanpa'}</option>`).join('')}</select></label>
         <span class="tg"><button class="btn kecil" data-tg="aba" aria-pressed="${!!Setelan.cues}">Aba-aba</button><input type="range" min="0" max="100" value="${Setelan.aba}" data-vol="aba" aria-label="Volume aba-aba"></span>
+        <span class="tg tempo" role="group" aria-label="Tempo latihan"><button class="btn kecil kotak" data-tm="-5" aria-label="Pelankan 5%" title="Pelankan 5% (nada tetap)">${ic('minus', 'sm')}</button><button class="btn kecil tempo-v num" data-tm="0" title="Tekan untuk kembali ke tempo asli"><small>TEMPO</small><b data-tmv>100%</b></button><button class="btn kecil kotak" data-tm="5" aria-label="Cepatkan 5%" title="Cepatkan 5% (nada tetap)">${ic('plus', 'sm')}</button></span>
       </span>
       <span class="tpb-waktu"><b class="num" data-w>0:00.0</b><small class="num" data-dur></small></span>
       <span class="tpb-bb" title="Bar · ketukan"><small>BAR · BEAT</small><b class="num" data-bb>1.1</b></span>
@@ -43,7 +45,16 @@ export function pasangTransport(el, o = {}) {
     garis.innerHTML = h;
     $('[data-dur]', el).textContent = '/ ' + fmtPersepuluh(d);
   }
+  let tempoTampil = 0;
+  function tulisTempo(p) { const b = $('[data-tm="0"]', el); tempoTampil = p; $('[data-tmv]', b).textContent = p + '%'; b.classList.toggle('beda', p !== 100); b.setAttribute('aria-label', 'Tempo ' + p + '%' + (song && song.bpm ? ', ' + Math.round(song.bpm * p / 100) + ' BPM' : '') + '. Tekan untuk 100%'); $('[data-tm="-5"]', el).disabled = p <= TEMPO_MIN; $('[data-tm="5"]', el).disabled = p >= TEMPO_MAKS; }
+  tulisTempo(Pemain.tempo());
+  let tundaTempo = 0, tempoMinta = 0;
   el.addEventListener('click', async e => {
+    const tm = e.target.closest('[data-tm]');
+    if (tm) {                                                    // tekan cepat beberapa kali: hanya tempo terakhir yang diterapkan
+      const d = +tm.dataset.tm, dasar = tempoMinta || Pemain.tempo(); tempoMinta = d ? Math.max(TEMPO_MIN, Math.min(TEMPO_MAKS, dasar + d)) : 100; tulisTempo(tempoMinta);
+      clearTimeout(tundaTempo); tundaTempo = setTimeout(async () => { const p = tempoMinta; tempoMinta = 0; await Pemain.aturTempo(p); o.saatUbah && o.saatUbah(); }, 220); return;
+    }
     const sec = e.target.closest('[data-sec]');
     if (sec && song) { E.jumpTo(song.sections[+sec.dataset.sec].start); last = ''; o.saatUbah && o.saatUbah(); return; }
     const st = e.target.closest('[data-strip]');
@@ -63,6 +74,7 @@ export function pasangTransport(el, o = {}) {
   el.addEventListener('input', e => { const k = e.target.dataset.vol; if (k) { simpanSetelan({ [k]: +e.target.value }); Pemain.terapkanSetelan(); } });
   el.addEventListener('change', e => { if (e.target.matches('[data-ci]')) { simpanSetelan({ countIn: +e.target.value }); Pemain.terapkanSetelan(); } });
   function update(i) {
+    if (!tempoMinta && Pemain.tempo() !== tempoTampil) tulisTempo(Pemain.tempo());
     if (!song || !i) return;
     ph.style.left = (xOf(song, i.t) * 100).toFixed(3) + '%';
     $('[data-w]', el).textContent = fmtPersepuluh(i.t);

@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.1.3
+# Panduan Instalasi Moelyana Music Editing · v1.2.0
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,22 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.2.0 (tampilan track, otomasi, EQ + limiter, ubah tempo)
+
+Hanya frontend; backend dan database tidak berubah. Bisa langsung dari v1.1.1, v1.1.2, atau v1.1.3.
+
+1. Salin **isi** folder `mme-update-v1.2.0` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.2.0"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.2.0 · server 1.1.1**.
+4. Perbarui **semua perangkat tim** (buka aplikasi sekali saat online). Perangkat yang masih versi lama akan menghapus otomasi bila dipakai mengubah penanda bagian.
+
+Yang baru:
+- **Tampilan track** (langkah Lagu & Track): semua track berjajar dengan gelombangnya di satu garis waktu, dipotong per bagian lagu. Klik penggaris bar = lompat, Ctrl+gulir atau tombol kaca pembesar = perbesar, di HP seret ke samping.
+- **Otomasi per bagian**: klik kotak satu track di satu bagian, lalu atur **Volume di bagian ini** (0–150%), **Diam**, dan **Perpindahan** (langsung, atau pelan 1/2/4 bar). Klik dua kali = diam/nyala. *Samakan di semua Chorus* menyalin ke bagian sejenis. Berlaku juga di mode Panggung, loop, dan lompat bagian.
+- **EQ per track**: tombol **EQ** di tampilan track, daftar track, dan mixer Panggung. Ada preset (Vokal jelas, Kurangi dengung, Bass tebal, dan lainnya) serta tombol *Dengar tanpa EQ* untuk membandingkan.
+- **Limiter** di Master (bawaan menyala): puncak suara ditahan di −1 dB supaya tidak pecah di PA. Di mode Split, in-ear dan PA dijaga sendiri-sendiri. Matikan di Pengaturan → Output bila perlu.
+- **Tempo** di bilah bawah: 50–125% tanpa mengubah nada, langsung saat lagu main. Tekan angkanya untuk kembali ke 100%. Hanya berlaku di perangkat itu dan kembali normal saat halaman ditinggal; tekan **Pakai …% untuk tim** (kotak Nada lagu) bila tim memang memainkan lagu itu lebih pelan/cepat.
 
 ## Pembaruan ke v1.1.3 (ubah nada lagu, transpose di Panggung, panning, aba-aba bernomor)
 

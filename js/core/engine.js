@@ -1,5 +1,7 @@
 /* Mesin audio MME (dari prototipe tahap 1, teruji: 0 jadwal telat, loop/vamp/lompat tepat di awal bar).
    Penjadwal berjalan di Web Worker timer; semua bunyi dijadwalkan di jam AudioContext. */
+import { buatEq, aturEq, rapikanEq, levelOto, levelAwal } from './mix.js';
+import { buatPenggeser } from './tempo.js';
 const LOOK = 0.2, XF = 0.012;
 
 /** Model lagu dari beat map (barT = waktu awal tiap bar, detik). */
@@ -16,7 +18,7 @@ export function makeSong(o) {
 }
 export function setSections(song, list) {
   let acc = 0; const out = [];
-  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; const o = { name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }; if (x.cue && x.cue !== 'auto') o.cue = x.cue; if (x.klik === false) o.klik = false; out.push(o); acc += bars; }
+  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; const o = { name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }; if (x.cue && x.cue !== 'auto') o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.oto) o.oto = x.oto; out.push(o); acc += bars; }
   if (acc < song.total) out.push({ name: out.length ? 'Sisa' : 'Lagu', bars: song.total - acc, note: '', start: acc, end: song.total });
   song.sections = out; song.starts = new Set(out.map(x => x.start));
 }
@@ -40,18 +42,18 @@ export function cueKey(name) {
 export class Engine {
   constructor(ctx) {
     const c = this.ctx = ctx;
-    this.master = c.createGain(); this.master.connect(c.destination);
+    this.master = c.createGain(); this.master.connect(c.destination); this.limiter = null; this.redam = 1;   // redam = gain limiter terakhir (1 = tidak bekerja)
     this.merger = c.createChannelMerger(2); this.merger.connect(this.master);
-    this.pa = c.createGain(); this.pa.gain.value = 0.62;
+    // jalur musik: track → pa → [penggeser tempo] → paOut → master; track In-ear → earTrk → [penggeser tempo] → earOut
+    const stereo = g => { g.channelCount = 2; g.channelCountMode = 'explicit'; g.channelInterpretation = 'speakers'; return g; };
+    this.pa = stereo(c.createGain()); this.pa.gain.value = 0.62; this.paOut = c.createGain(); this.earTrk = stereo(c.createGain()); this.earOut = c.createGain();
+    this.rate = 1; this.lat = 0; this.geser = null; this.tKlik = c.createDelay(1); this.tAba = c.createDelay(1);   // click & aba-aba ditunda sebesar jeda penggeser agar tetap rapat dengan musik
     this.paMono = c.createGain(); this.paMono.channelCount = 1; this.paMono.channelCountMode = 'explicit'; this.paMono.channelInterpretation = 'speakers';
-    this.pa.connect(this.paMono);
     this.ear = c.createGain(); this.ear.channelCount = 1; this.ear.channelCountMode = 'explicit'; this.ear.channelInterpretation = 'speakers';
     this.clickBus = c.createGain(); this.cueBus = c.createGain();
     this.panKlik = c.createStereoPanner(); this.panAba = c.createStereoPanner();     // pan click & aba-aba: hanya di mode Stereo
     this.aPa = c.createAnalyser(); this.aEar = c.createAnalyser(); this.aPa.fftSize = this.aEar.fftSize = 256;
     this.aClick = c.createAnalyser(); this.aCue = c.createAnalyser(); this.aClick.fftSize = this.aCue.fftSize = 256;
-    this.clickBus.connect(this.aClick); this.cueBus.connect(this.aCue);
-    this.paMono.connect(this.aPa); this.ear.connect(this.aEar);
     this.mode = 'split'; this.swap = false; this.route();
     this.clicks = this.makeClicks(); this.cueBufs = {};
     this.tracks = []; this.shots = []; this.spans = []; this.log = [];
@@ -69,19 +71,62 @@ export class Engine {
   /** Split: in-ear (click, aba-aba, track In-ear) mono di satu sisi, PA mono di sisi lain; pan tidak dipakai.
    *  Stereo: semua ke dua telinga; tiap track, click, dan aba-aba bisa digeser kiri/kanan (pan). */
   route() {
-    const sambungan = [[this.pa, this.master], [this.paMono, this.merger], [this.ear, this.merger], [this.ear, this.master], [this.clickBus, this.ear], [this.cueBus, this.ear], [this.clickBus, this.panKlik], [this.cueBus, this.panAba], [this.panKlik, this.master], [this.panAba, this.master]];
-    for (const [a, b] of sambungan) { try { a.disconnect(b); } catch (e) { } }
-    if (this.mode === 'split') { const L = this.swap ? 1 : 0; this.ear.connect(this.merger, 0, L); this.paMono.connect(this.merger, 0, 1 - L); this.clickBus.connect(this.ear); this.cueBus.connect(this.ear); }
-    else { this.pa.connect(this.master); this.ear.connect(this.master); this.clickBus.connect(this.panKlik); this.panKlik.connect(this.master); this.cueBus.connect(this.panAba); this.panAba.connect(this.master); }
+    const kunci = [this.mode, this.swap, this.rate !== 1 && this.geser ? this.geser.ch : 0].join();
+    if (kunci === this._rute) return; this._rute = kunci;                  // hanya disusun ulang bila benar-benar berubah (menggeser volume tidak memutus suara)
+    for (const n of [this.pa, this.paOut, this.paMono, this.ear, this.earTrk, this.earOut, this.clickBus, this.cueBus, this.panKlik, this.panAba, this.tKlik, this.tAba]) { try { n.disconnect(); } catch (e) { } }
+    const g = this.rate !== 1 ? this.geser : null; let klik = this.clickBus, aba = this.cueBus;
+    this.clickBus.connect(this.aClick); this.cueBus.connect(this.aCue);
+    if (g) {
+      this.pa.connect(g.paMasuk); try { g.paKeluar.disconnect(); } catch (e) { } g.paKeluar.connect(this.paOut);
+      if (g.earMasuk) { this.earTrk.connect(g.earMasuk); try { g.earKeluar.disconnect(); } catch (e) { } g.earKeluar.connect(this.earOut); }
+      this.tKlik.delayTime.value = this.tAba.delayTime.value = this.lat;
+      this.clickBus.connect(this.tKlik); this.cueBus.connect(this.tAba); klik = this.tKlik; aba = this.tAba;
+    } else { this.pa.connect(this.paOut); this.earTrk.connect(this.earOut); }
+    this.paOut.connect(this.paMono); this.paMono.connect(this.aPa); this.ear.connect(this.aEar);
+    if (this.mode === 'split') { const L = this.swap ? 1 : 0; this.earOut.connect(this.ear); klik.connect(this.ear); aba.connect(this.ear); this.ear.connect(this.merger, 0, L); this.paMono.connect(this.merger, 0, 1 - L); }
+    else { this.paOut.connect(this.master); this.earOut.connect(this.master); klik.connect(this.panKlik); this.panKlik.connect(this.master); aba.connect(this.panAba); this.panAba.connect(this.master); }
+    if (this.limiter) this.limiter.port.postMessage({ gabung: this.mode !== 'split' });
     for (const t of this.tracks || []) this.sambungTrack(t);
+  }
+  /** Limiter di ujung (setelah master). Bila worklet galat, jalur kembali langsung ke output. */
+  async pasangLimiter(on) {
+    if (this.limiter) { this.limiter.port.postMessage({ on }); if (!on) this.redam = 1; return true; }
+    if (!on || !this.ctx.audioWorklet) return false;
+    await this.ctx.audioWorklet.addModule('js/limiter-worklet.js'); if (this.limiter) return true;
+    const n = new AudioWorkletNode(this.ctx, 'mme-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers', processorOptions: { gabung: this.mode !== 'split' } });
+    n.port.onmessage = e => { this.redam = e.data; };
+    n.onprocessorerror = () => { try { this.master.disconnect(n); } catch (e) { } this.master.connect(this.ctx.destination); this.limiter = null; this.redam = 1; };
+    try { this.master.disconnect(this.ctx.destination); } catch (e) { } this.master.connect(n); n.connect(this.ctx.destination); this.limiter = n; return true;
+  }
+  /** Ubah tempo main (1 = asli). Bila sedang main, lanjut dari bar yang sedang terdengar tanpa count-in. */
+  async aturTempo(r) {
+    r = Math.max(0.5, Math.min(1.25, +r || 1)); const minta = this._minta = (this._minta || 0) + 1, ch = this.tracks.some(t => t.output === 'In-ear') ? 4 : 2;
+    let g = this.geser;
+    if (r !== 1 && (!g || g.ch < ch)) g = await buatPenggeser(this.ctx, ch);
+    if (r !== 1) await g.atur(r);
+    if (minta !== this._minta) { if (g && g !== this.geser) g.buang(); return; }                  // sudah ada permintaan lebih baru
+    if (r === this.rate && g === this.geser) return;
+    const jalan = this.playing, p = this.pos(), bar = jalan ? (p && p.kind === 'song' ? p.bar : this.prevBar != null ? this.prevBar : this.startBar) : this.cursor, loop = this.loop, keluar = this.exitReq;
+    if (jalan) this.stop();
+    const lama = this.geser; this.rate = r;
+    if (r === 1) { this.geser = null; this.lat = 0; } else { this.geser = g; this.lat = g.lat; }
+    this._rute = null; this.route(); if (lama && lama !== this.geser) lama.buang();
+    this.cursor = bar; this.loop = loop; this.exitReq = keluar;
+    if (jalan) await this.play({ langsung: true });
   }
   sambungTrack(t) {
     try { t.g.disconnect(); } catch (e) { } try { if (t.p) t.p.disconnect(); } catch (e) { }
     t.g.connect(t.a);
-    if (this.mode === 'split') { t.g.connect(t.output === 'In-ear' ? this.ear : this.pa); return; }
+    if (this.mode === 'split') { t.g.connect(t.output === 'In-ear' ? this.earTrk : this.pa); return; }
     if (!t.p) t.p = this.ctx.createStereoPanner();
     t.p.pan.value = Math.max(-1, Math.min(1, +t.pan || 0));
-    t.g.connect(t.p); t.p.connect(t.output === 'In-ear' ? this.master : this.pa);
+    t.g.connect(t.p); t.p.connect(t.output === 'In-ear' ? this.earTrk : this.pa);
+  }
+  /** Pasang EQ track (null = datar). Filter baru dibuat saat pertama kali dipakai. */
+  setEq(i, eq, langsung) {
+    const t = this.tracks[i]; if (!t) return; t.eq = rapikanEq(eq);
+    if (t.eq && !t.q) { t.q = buatEq(this.ctx); aturEq(t.q, t.eq, this.ctx, true); try { t.au.disconnect(); } catch (e) { } t.au.connect(t.q.masuk); t.q.keluar.connect(t.g); return; }
+    if (t.q) aturEq(t.q, t.eq, this.ctx, langsung);
   }
   setPan(i, v) { const t = this.tracks[i]; if (!t) return; t.pan = Math.max(-1, Math.min(1, +v || 0)); if (t.p) t.p.pan.setTargetAtTime(t.pan, this.ctx.currentTime, 0.02); }
   makeClicks() {
@@ -91,26 +136,29 @@ export class Engine {
   }
   setSong(song) {
     this.stop();
-    for (const t of this.tracks) { try { t.g.disconnect(); } catch (e) { } try { if (t.p) t.p.disconnect(); } catch (e) { } }
+    for (const t of this.tracks) for (const n of [t.g, t.p, t.au].concat(t.q ? t.q.semua : [])) { try { n && n.disconnect(); } catch (e) { } }
     this.song = song;
     this.tracks = song.tracks.map(t => {
-      const g = this.ctx.createGain(), a = this.ctx.createAnalyser(); a.fftSize = 256;
-      const tr = Object.assign({}, t, { g, a, p: null, vol: t.vol ?? 0.85, mute: !!t.mute, solo: !!t.solo, pan: +t.pan || 0 });
+      const g = this.ctx.createGain(), au = this.ctx.createGain(), a = this.ctx.createAnalyser(); a.fftSize = 256; au.connect(g);   // au = otomasi per bagian, g = fader
+      const tr = Object.assign({}, t, { g, au, a, p: null, q: null, lv: null, vol: t.vol ?? 0.85, mute: !!t.mute, solo: !!t.solo, pan: +t.pan || 0 });
       this.sambungTrack(tr); return tr;
     });
+    this.tracks.forEach((t, i) => { if (t.eq) this.setEq(i, t.eq, true); });
     this.applyMix(); this.cursor = 0; this.loop = null;
   }
-  setOutput(i, out) { const t = this.tracks[i]; if (!t) return; t.output = out; this.sambungTrack(t); }
+  setOutput(i, out) { const t = this.tracks[i]; if (!t) return; t.output = out; this.sambungTrack(t); if (out === 'In-ear' && this.rate !== 1 && this.geser && this.geser.ch < 4) this.aturTempo(this.rate).catch(() => { }); }
   applyMix() {
     const any = this.tracks.some(t => t.solo), now = this.ctx.currentTime;
     for (const t of this.tracks) t.g.gain.setTargetAtTime(t.mute || (any && !t.solo) ? 0 : t.vol, now, 0.015);
   }
   secOf(b) { const S = this.song.sections; for (const s of S) if (b >= s.start && b < s.end) return s; return S[S.length - 1]; }
   memMB() { let n = 0; for (const t of this.tracks) n += t.buffer.length * t.buffer.numberOfChannels * 4; return n / 1048576; }
-  async play() {
+  async play(o = {}) {
     if (this.playing || !this.song) return;
     try { await this.ctx.resume(); } catch (e) { }
-    const start = this.cursor, cnt = +this.opt.countIn, acap = start === 0 ? +this.opt.acap : 0, pre = [];
+    if (this.playing) return;
+    for (const t of this.tracks) { t.lv = null; t.ujung = 0; }
+    const start = this.cursor, cnt = o.langsung ? 0 : +this.opt.countIn, acap = start === 0 && !o.langsung ? +this.opt.acap : 0, pre = [];
     for (let i = 0; i < cnt; i++) pre.push({ kind: 'pre', sub: 'count', speak: i === cnt - 1 ? 'full' : 'half' });
     for (let i = 0; i < acap; i++) pre.push({ kind: 'pre', sub: 'acap', speak: i === acap - 1 ? 'full' : 'none' });
     this.preQ = pre; this.startBar = start; this.prevBar = null; this.run = null; this.spans = []; this.shots = []; this.loopCount = 0; this.endTime = null;
@@ -140,7 +188,7 @@ export class Engine {
     const s = this.song, now = this.ctx.currentTime;
     if (t < now - 0.003) this.late++;
     if (it.kind === 'end') { this.endTime = t; this.nextItem = null; if (this.run) this.fadeRun(this.run, t, 1.5); return; }
-    const bd = it.kind === 'pre' ? s.barLen(this.startBar) : s.barLen(it.bar), beat = bd / s.beats, sub = this.opt.sub ? s.sub : 1;
+    const bd = (it.kind === 'pre' ? s.barLen(this.startBar) : s.barLen(it.bar)) / this.rate, beat = bd / s.beats, sub = this.opt.sub ? s.sub : 1;
     const klik = it.kind === 'pre' || this.secOf(it.bar).klik !== false;      // click bisa dimatikan per bagian
     if (klik) for (let i = 0; i < s.beats; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
     if (it.kind === 'pre') {
@@ -152,7 +200,7 @@ export class Engine {
     } else {
       const b = it.bar;
       if (!this.run || this.run.nextBar !== b) this.startRun(b, t);
-      this.run.nextBar = b + 1; this.prevBar = b;
+      this.run.nextBar = b + 1; this.prevBar = b; this.jadwalOto(b, t, bd);
       this.spans.push({ t0: t, t1: t + bd, kind: 'song', bar: b });
       this.log.push([+t.toFixed(4), b]); if (this.log.length > 400) this.log.shift();
       const nb = this.peek(b);
@@ -164,6 +212,24 @@ export class Engine {
       this.nextItem = { kind: 'cont' };
     }
     this.nextTime = t + bd;
+  }
+  /** Jadwalkan level otomasi untuk bar ini. Perpindahan langsung selesai tepat sebelum ketukan 1; perpindahan pelan naik/turun bar demi bar. */
+  jadwalOto(b, t, bd) {
+    const S = this.song.sections, sec = this.secOf(b), i = S.indexOf(sec), k = b - sec.start, now = this.ctx.currentTime;
+    for (const tr of this.tracks) {
+      const { v, f } = levelOto(sec, tr.id), g = tr.au.gain;
+      if (tr.lv == null) { tr.lv = levelAwal(S, i, k, tr.id); g.cancelScheduledValues(0); g.setValueAtTime(tr.lv, Math.max(now, t - 0.05)); }
+      if (tr.lv === v) continue;
+      const sisa = f - k;
+      if (sisa > 0) { const ke = sisa === 1 ? v : tr.lv + (v - tr.lv) / sisa; g.setValueAtTime(tr.lv, Math.max(now, t)); g.linearRampToValueAtTime(ke, t + bd); tr.lv = ke; tr.ujung = t + bd; }
+      else { const rapat = (tr.ujung || 0) > t - 0.03, a = rapat ? Math.max(now, t) : Math.max(now, t - 0.03), z = rapat ? a + 0.012 : Math.max(a + 0.004, t - 0.006); g.setValueAtTime(tr.lv, a); g.linearRampToValueAtTime(v, z); tr.lv = v; }
+    }
+  }
+  /** Otomasi diedit saat lagu jalan: langsung ikut di bagian yang sedang main. */
+  segarkanOto() {
+    if (!this.playing || this.prevBar == null) return;
+    const now = this.ctx.currentTime, sec = this.secOf(this.prevBar);
+    for (const tr of this.tracks) { const { v } = levelOto(sec, tr.id); if (tr.lv === v) continue; const g = tr.au.gain, x = g.value; g.cancelScheduledValues(now); g.setValueAtTime(x, now); g.linearRampToValueAtTime(v, now + 0.05); tr.lv = v; }
   }
   peek(b) {
     const T = this.song.total;
@@ -184,12 +250,12 @@ export class Engine {
     return nb == null ? { kind: 'end' } : { kind: 'song', bar: nb };
   }
   startRun(b, t) {
-    const c = this.ctx, s = this.song, old = this.run, now = c.currentTime, run = { nextBar: b, items: [] };
-    let when = old ? t - XF / 2 : t, off = s.barT[b] - (old ? XF / 2 : 0);
-    if (when < now) { off += now - when; when = now; }
-    if (off < 0) { when -= off; off = 0; }
+    const c = this.ctx, s = this.song, old = this.run, now = c.currentTime, r = this.rate, run = { nextBar: b, items: [] };
+    let when = old ? t - XF / 2 : t, off = s.barT[b] - (old ? XF / 2 * r : 0);      // off = detik di audio asli
+    if (when < now) { off += (now - when) * r; when = now; }
+    if (off < 0) { when -= off / r; off = 0; }
     for (const tr of this.tracks) {
-      const src = c.createBufferSource(), g = c.createGain(); src.buffer = tr.buffer; src.connect(g); g.connect(tr.g);
+      const src = c.createBufferSource(), g = c.createGain(); src.buffer = tr.buffer; if (r !== 1) src.playbackRate.value = r; src.connect(g); g.connect(tr.au);
       if (old) { g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + XF); }
       if (off < tr.buffer.duration) src.start(when, off);
       run.items.push({ src, g });
@@ -239,7 +305,7 @@ export class Engine {
   }
   pos() {
     if (!this.playing) return null;
-    const c = this.ctx, t = c.currentTime - (c.outputLatency || 0);
+    const c = this.ctx, t = c.currentTime - (c.outputLatency || 0) - this.lat;
     for (const x of this.spans) if (t >= x.t0 && t < x.t1) { const f = (t - x.t0) / (x.t1 - x.t0); return Object.assign({}, x, { f, beat: Math.floor(f * this.song.beats) }); }
     return { kind: 'wait' };
   }
