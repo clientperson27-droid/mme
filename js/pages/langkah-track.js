@@ -17,8 +17,15 @@ import { bukaPemisah } from './pisah-hasil.js';
 import { pasangArranger } from './arranger.js';
 import { bukaEq } from './eq.js';
 import { tempoLagu } from '../core/tempo.js';
+import { POLA, rapikanPola, polaCocok, isiBar } from '../core/pola.js';
 import { nadaLagu, rapikanNada, siapkanNada, laguSiap, teksGeser, NADA_MAKS } from '../core/nada.js';
 
+/** Gambar satu bar: 1 e & a 2 e & a … tinggi batang = keras bunyi. */
+function gambarPola(k, sub) {
+  const N = 16, isi = new Map(isiBar(k, { nk: 4, sub }).map(([q, s, v]) => [q, [s, s === 'sub' ? .35 : s === 'isi' ? v * .6 : v]])), L = [...isi.keys()].some(q => Math.abs(q * 4 - Math.round(q * 4)) > .01);
+  const pos = L ? Array.from({ length: 12 }, (_, i) => i / 3) : Array.from({ length: N }, (_, i) => i / 4), cari = q => { for (const [x, y] of isi) if (Math.abs(x - q) < .02) return y; return null; };
+  return `<div class="pola-bar" style="--n:${pos.length}" aria-hidden="true">${pos.map(q => { const y = cari(q), kt = Math.abs(q - Math.round(q)) < .01; return `<span class="${kt ? 'kt' : ''}"><i class="${y ? 'b-' + y[0] : 'b-nol'}" style="height:${y ? Math.round(12 + y[1] * 26) : 3}px"></i><b>${kt ? Math.round(q) + 1 : Math.abs(q % 1 - .5) < .01 ? '&' : ''}</b></span>`; }).join('')}</div>`;
+}
 const BIRAMA = ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '6/8', '9/8', '12/8'];
 const dB = v => (v <= 0.001 ? '−∞' : ((v = 20 * Math.log10(v)) >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)) + ' dB';
 
@@ -46,6 +53,8 @@ export const LangkahTrack = {
               <label class="f"><span>Birama</span><select class="in" data-meter>${BIRAMA.map(m => `<option ${m === (s.meter || '4/4') ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
               <label class="f"><span>Ketukan kecil</span><select class="in" data-sub><option value="1">Tidak</option><option value="2" ${(bm.sub || 1) === 2 ? 'selected' : ''}>2 (1/8)</option><option value="3" ${(bm.sub || 1) === 3 ? 'selected' : ''}>3 (triol)</option></select></label>
             </div>
+            <div class="pola-kotak"><label class="f"><span>Pola click</span><span class="gabung"><select class="in" data-pola ${S.bisa ? '' : 'disabled'}><option value="">Biasa (1-2-3-4)</option>${Object.keys(POLA).map(k => `<option value="${k}">${esc(POLA[k].nama)}</option>`).join('')}</select><button class="btn" type="button" data-polacoba title="Dengar dua bar di tempo lagu ini">${ic('volume-2')} Coba</button></span></label>
+              <div data-polagambar></div><p class="mut kecil" data-polaket style="margin:0"></p></div>
             ${adaAudio && mode === 'tetap' ? `<label class="f"><span>Ketukan 1 di</span><span class="gabung bungkus"><input class="in num" data-b1 value="${fmtPresisi(T0.beat1)}" style="max-width:130px" aria-label="Waktu ketukan 1 (menit:detik)">
               <button class="btn kecil" type="button" data-geser="-1">−1 ketukan</button><button class="btn kecil" type="button" data-geser="1">+1 ketukan</button>
               <button class="btn kecil" type="button" data-ms="-0.01">−10 ms</button><button class="btn kecil" type="button" data-ms="0.01">+10 ms</button>
@@ -89,22 +98,35 @@ export const LangkahTrack = {
 
     /* ---------- tempo ---------- */
     const dur = () => (E.song && E.tracks.length ? Math.max(...E.tracks.map(t => t.buffer.duration)) : 0);
-    const state = { bpm: +T0.bpm || 90, beat1: +T0.beat1 || 0, pre, sub: bm.sub || 1, meter: s.meter || '4/4', ketuk: ketuk0 };
+    const state = { bpm: +T0.bpm || 90, beat1: +T0.beat1 || 0, pre, sub: bm.sub || 1, pola: rapikanPola(bm.pola), meter: s.meter || '4/4', ketuk: ketuk0 };
     async function simpanTetap(pesan, ulangGambar, tetapBar) {
       const was = E.playing; if (was) Pemain.stop();
       const bt = beatsDari(state.meter), barDur = 60 / state.bpm * bt;
       if (state.pre > 0) state.pre = barSebelum(state.beat1, barDur);
       const lama = E.song, K = rapikanKetuk(state.ketuk, bt), barT = gridTetap({ bpm: state.bpm, beats: bt, beat1: state.beat1, pre: state.pre, dur: dur(), ketuk: K });
       const secs = lama && lama.barT && !tetapBar ? petaDariWaktu(lama.sections, lama.barT, barT) : isiUjung((lama ? lama.sections : s.sections || []).map(bersihBagian), barT.length - 1);
-      await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, sections: secs, beat_map: { mode: 'tetap', tetap: { bpm: +state.bpm.toFixed(3), beat1: +state.beat1.toFixed(4) }, pre: state.pre, v: 2, barT, beats: bt, ketuk: K || undefined, sub: state.sub, grid: bm.grid || { down: 0, shift: 0 } } });
+      await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, sections: secs, beat_map: { mode: 'tetap', tetap: { bpm: +state.bpm.toFixed(3), beat1: +state.beat1.toFixed(4) }, pre: state.pre, v: 2, barT, beats: bt, ketuk: K || undefined, sub: state.sub, pola: state.pola || undefined, grid: bm.grid || { down: 0, shift: 0 } } });
       S.catatSig(); await S.muatUlang(); if (ulangGambar) S.gambarUlang(); else if (b1In) b1In.value = fmtPresisi(state.beat1); S.pesan(pesan || ''); if (was) Pemain.main();
     }
-    async function simpanTanpaAudio() { await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, beat_map: { beats: beatsDari(state.meter), sub: state.sub } }); S.catatSig(); await S.muatUlang(); S.kepala(); }
+    async function simpanTanpaAudio() { await DB.simpan('songs', { id, bpm: +state.bpm.toFixed(2), meter: state.meter, beat_map: { beats: beatsDari(state.meter), sub: state.sub, pola: state.pola || undefined } }); S.catatSig(); await S.muatUlang(); S.kepala(); }
     const terapkan = debounce(() => (mode === 'tanpa' ? simpanTanpaAudio() : simpanTetap().then(() => S.kepala())), 450);
     const bpmIn = $('[data-bpm]', isi), b1In = $('[data-b1]', isi);
     if (bpmIn) bpmIn.oninput = () => { const v = +bpmIn.value; if (v >= 20 && v <= 320) { state.bpm = v; terapkan(); } };
-    $('[data-meter]', isi).onchange = async e => { state.meter = e.target.value; if (mode === 'rekaman') return ubahGrid('beats', beatsDari(state.meter), state.meter); mode === 'tanpa' ? simpanTanpaAudio() : simpanTetap('Birama diganti. Cek lagi penanda bagian.'); };
-    $('[data-sub]', isi).onchange = async e => { state.sub = +e.target.value; if (mode === 'rekaman') return ubahGrid('sub', state.sub); if (mode === 'tanpa') return simpanTanpaAudio(); simpanTetap(); };
+    $('[data-meter]', isi).onchange = async e => { state.meter = e.target.value; gambarPolaKini(); if (mode === 'rekaman') return ubahGrid('beats', beatsDari(state.meter), state.meter); mode === 'tanpa' ? simpanTanpaAudio() : simpanTetap('Birama diganti. Cek lagi penanda bagian.'); };
+    $('[data-sub]', isi).onchange = async e => { state.sub = +e.target.value; gambarPolaKini(); if (mode === 'rekaman') return ubahGrid('sub', state.sub); if (mode === 'tanpa') return simpanTanpaAudio(); simpanTetap(); };
+    const polaIn = $('[data-pola]', isi), subIn = $('[data-sub]', isi);
+    function gambarPolaKini() {
+      const cocok = polaCocok(beatsDari(state.meter)) && !/\/8$/.test(state.meter), P = POLA[state.pola]; polaIn.value = state.pola; polaIn.disabled = !S.bisa || !cocok; subIn.disabled = !!P && cocok;
+      $('[data-polagambar]', isi).innerHTML = cocok ? gambarPola(state.pola, state.sub) : '';
+      $('[data-polaket]', isi).textContent = !cocok ? 'Pola genre tersedia untuk lagu 4/4.' : P ? P.ket + ' Bisa dibuat beda per bagian di langkah 4.' : 'Keempat ketukan sama, ketukan 1 lebih tinggi. Pilih pola bila pemain merasa tanggung.';
+    }
+    gambarPolaKini();
+    polaIn.onchange = async () => {
+      state.pola = rapikanPola(polaIn.value); const bm2 = Object.assign({}, S.lagu().beat_map || { beats: beatsDari(state.meter), sub: state.sub }); if (state.pola) bm2.pola = state.pola; else delete bm2.pola;
+      if (E.song) E.song.pola = state.pola; bm.pola = state.pola;                          // berlaku di bar berikutnya tanpa menghentikan lagu
+      await DB.simpan('songs', { id, beat_map: bm2 }); S.catatSig(); gambarPolaKini(); if (!E.playing) E.cobaKlik(state.pola, +state.bpm || +s.bpm);
+    };
+    $('[data-polacoba]', isi).onclick = () => { if (E.playing) return toast('Lagu sedang main. Click di lagu sudah memakai pola ini.'); E.cobaKlik(state.pola, mode === 'rekaman' ? +s.bpm : state.bpm); };
     if (b1In) b1In.onchange = () => { const v = bacaPresisi(b1In.value); if (!isFinite(v) || v < 0) { b1In.value = fmtPresisi(state.beat1); return toast('Tulis waktu seperti 0:01.250', 'bad'); } state.beat1 = v; simpanTetap(); };
     const ketuk = []; const tap = $('[data-tap]', isi);
     if (tap) tap.onclick = () => { const t = performance.now(); if (ketuk.length && t - ketuk[ketuk.length - 1] > 2200) ketuk.length = 0; ketuk.push(t); if (ketuk.length > 9) ketuk.shift(); if (ketuk.length >= 3) { const d = (ketuk[ketuk.length - 1] - ketuk[0]) / (ketuk.length - 1); state.bpm = Math.round(60000 / d * 10) / 10; bpmIn.value = state.bpm; tap.textContent = 'Tap · ' + state.bpm; terapkan(); } else tap.textContent = 'Tap…'; };
@@ -159,7 +181,7 @@ export const LangkahTrack = {
         const mono = await mixdown(E.tracks.map(t => t.buffer)), A = ringkasAnalisis(await runAnalysis(mono, {}));
         const bt = 4, bars = window.mmeBars(A, bt, A.down, 0); if (!bars) throw new Error('ketukan tidak terdeteksi');
         const lama = E.song, secs = lama ? petaDariWaktu(lama.sections, lama.barT, bars.barT) : window.mmeSections(A, bars, bt);
-        await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: A.compound ? '12/8' : '4/4', sections: secs, beat_map: { mode: 'rekaman', v: 2, barT: bars.barT.map(x => +x.toFixed(4)), beats: bt, ketuk: rapikanKetuk(bars.ketuk, bt) || undefined, sub: A.compound ? 3 : 1, grid: { down: A.down, shift: 0 }, pre: 0 } });
+        await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: A.compound ? '12/8' : '4/4', sections: secs, beat_map: { mode: 'rekaman', v: 2, barT: bars.barT.map(x => +x.toFixed(4)), beats: bt, ketuk: rapikanKetuk(bars.ketuk, bt) || undefined, sub: A.compound ? 3 : 1, pola: rapikanPola((s.beat_map || {}).pola) || undefined, grid: { down: A.down, shift: 0 }, pre: 0 } });
         S.catatSig(); await S.muatUlang(); S.gambarUlang(); const pd = Object.keys(bars.ketuk || {}).map(i => +i + 1); S.pesan('Tempo ' + (A.steady ? '' : '±') + (+A.pulseBpm.toFixed(2)) + ' BPM.' + (pd.length ? ' Ada bar pendek 2/4 di bar ' + pd.join(' dan ') + '.' : '') + ' Cek click sambil dengar; atur penanda bagian di langkah 3.');
       } catch (er) { S.pesan(''); toast('Analisis gagal: ' + er.message, 'bad'); }
     }
@@ -174,7 +196,7 @@ export const LangkahTrack = {
       const bars = window.mmeBars(A, g.beats, g.down, g.shift); if (!bars) return toast('Ketukan tidak terdeteksi.', 'bad');
       const k = bm2.pre || 0, barT = k ? aturPre(bars.barT.map(x => +x.toFixed(4)), 0, k) : bars.barT.map(x => +x.toFixed(4));
       const secs = lama ? petaDariWaktu(lama.sections, lama.barT, barT) : s2.sections;
-      await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: meterBaru || (g.sub === 3 ? g.beats * 3 + '/8' : g.beats + '/4'), beat_map: { mode: 'rekaman', v: 2, barT, beats: g.beats, ketuk: rapikanKetuk(bars.ketuk, g.beats) || undefined, sub: g.sub, grid: { down: g.down, shift: g.shift }, pre: k }, sections: secs });
+      await DB.simpan('songs', { id, analysis: A, bpm: +A.pulseBpm.toFixed(2), meter: meterBaru || (g.sub === 3 ? g.beats * 3 + '/8' : g.beats + '/4'), beat_map: { mode: 'rekaman', v: 2, barT, beats: g.beats, ketuk: rapikanKetuk(bars.ketuk, g.beats) || undefined, sub: g.sub, pola: rapikanPola(bm2.pola) || undefined, grid: { down: g.down, shift: g.shift }, pre: k }, sections: secs });
       S.catatSig(); await S.muatUlang(); S.kepala(); S.gambarUlang(); S.pesan('Ketukan dihitung ulang. Cek lagi penanda bagian.');
       if (was) Pemain.main();
     }

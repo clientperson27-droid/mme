@@ -375,6 +375,10 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .gabung.bungkus{flex-wrap:wrap}
 .baris-tg{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tg-baris{display:flex;gap:10px;align-items:center;font-size:14.5px;color:var(--ink)}.tg-baris input{width:20px;height:20px;accent-color:var(--play)}
+.pola-kotak{display:grid;gap:8px}
+.pola-bar{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;padding:8px 10px 4px;border:1px solid var(--line-soft);border-radius:var(--r-sm);background:var(--stage)}
+.pola-bar span{display:grid;grid-template-rows:40px 18px;justify-items:center;align-items:end}.pola-bar b{font:600 13px/18px var(--f-h);color:var(--dim)}.pola-bar .kt b{color:var(--ink);font-size:15px}
+.pola-bar i{width:min(14px,80%);border-radius:3px 3px 0 0;background:var(--line)}.pola-bar .b-hi{background:var(--focus)}.pola-bar .b-lo{background:var(--mut)}.pola-bar .b-drop{background:var(--loop)}.pola-bar .b-isi,.pola-bar .b-sub{background:var(--warn)}
 .sub-panel{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
 .kecil-info{font-size:14px;margin-bottom:12px}
 .kecil-info code,.info code{font-family:var(--f-m);font-size:13px;background:rgba(0,0,0,.25);padding:1px 5px;border-radius:4px}

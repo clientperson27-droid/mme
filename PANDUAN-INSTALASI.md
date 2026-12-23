@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.2.2
+# Panduan Instalasi Moelyana Music Editing · v1.2.3
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,21 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.2.3 (pola click per genre: reggae, pop/rock, ballad 1/16, jazz swing)
+
+Hanya frontend yang berubah. Apps Script dan Supabase **tidak** perlu disentuh.
+
+1. Salin **isi** folder `mme-update-v1.2.3` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.2.3"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.2.3 · server 1.1.1**. Pasang di semua perangkat tim, karena perangkat versi lama membunyikan click biasa.
+
+Yang baru:
+
+- **Pola click** di langkah **Lagu & Track → Tempo & ketukan 1**. Pilih pola, tekan **Coba** untuk mendengar dua bar di tempo lagu. Lagu yang tidak diatur tetap memakai click 1-2-3-4 seperti dulu.
+- **Reggae one drop (2 & 4)**: ketukan 1 ringan, tekanan di 2 dan 4, isi di tiap "dan". Untuk reggae yang dihitung santai (±60–110 BPM). **Reggae one drop (3)** untuk hitungan dua kali lebih cepat. Ada juga **rockers** dan **steppers**.
+- **Pola per bagian** di langkah **Klik & Aba-aba**, misalnya Pre-Chorus memakai rockers sementara bagian lain one drop.
+- Pola tersedia untuk lagu 4/4. Isi di sela ketukan bisa dimatikan per perangkat lewat **Bunyikan ketukan kecil**.
 
 ## Pembaruan ke v1.2.2 (chord, tempo, dan ketukan otomatis lebih tepat, bar 2/4, aba-aba 1-2-3-4 penuh)
 

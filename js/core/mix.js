@@ -65,7 +65,7 @@ export function warisiBagian(baru, lama) {
   return (baru || []).map(x => {
     const i = sisa.findIndex(y => kunci(y.name) === kunci(x.name)); if (i < 0) return x;
     const y = sisa.splice(i, 1)[0], o = Object.assign({}, x);
-    if (y.cue && !o.cue) o.cue = y.cue; if (y.klik === false && o.klik === undefined) o.klik = false; if (y.oto && !o.oto) o.oto = y.oto; if (y.note && !o.note) o.note = y.note;
+    if (y.cue && !o.cue) o.cue = y.cue; if (y.klik === false && o.klik === undefined) o.klik = false; if (y.pola && !o.pola) o.pola = y.pola; if (y.oto && !o.oto) o.oto = y.oto; if (y.note && !o.note) o.note = y.note;
     return o;
   });
 }

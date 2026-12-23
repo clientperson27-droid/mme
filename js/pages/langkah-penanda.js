@@ -78,7 +78,7 @@ export const LangkahPenanda = {
           L.push(Object.assign(bersihBagian(x), { bars: b - x.start }));
           const idx = k + 1, dipakai = new Set(s.sections.map(y => y.name));
           const nama = rekam ? (nc[idx] || 'Bagian ' + (idx + 1)) : (nc[idx] && !dipakai.has(nc[idx]) ? nc[idx] : 'Bagian ' + (idx + 1));
-          L.push(Object.assign({ name: nama, bars: x.end - b, note: '' }, x.oto ? { oto: x.oto } : {}));       // otomasi track berlanjut di potongan baru
+          L.push(Object.assign({ name: nama, bars: x.end - b, note: '' }, x.oto ? { oto: x.oto } : {}, x.pola ? { pola: x.pola } : {}));       // otomasi track berlanjut di potongan baru
         } else L.push(bersihBagian(x));
       });
       terapkan(L, 'Bagian "' + L[s.sections.findIndex(x => b > x.start && b < x.end) + 1].name + '" mulai di bar ' + nomorBar(b, s.pre) + '.');
@@ -108,7 +108,7 @@ export const LangkahPenanda = {
       const a = Math.round(+v); if (!(a >= 1 && a < x.bars)) return toast('Isi angka 1 sampai ' + (x.bars - 1) + '.', 'bad');
       const L = E.song.sections.map(bersihBagian), nc = namaChart(), dipakai = new Set(L.map(y => y.name));
       const nama = nc[k + 1] && !dipakai.has(nc[k + 1]) ? nc[k + 1] : 'Bagian ' + (k + 2);
-      L.splice(k, 1, Object.assign(bersihBagian(x), { bars: a }), Object.assign({ name: nama, bars: x.bars - a, note: '' }, x.oto ? { oto: x.oto } : {}));
+      L.splice(k, 1, Object.assign(bersihBagian(x), { bars: a }), Object.assign({ name: nama, bars: x.bars - a, note: '' }, x.oto ? { oto: x.oto } : {}, x.pola ? { pola: x.pola } : {}));
       terapkan(L, x.name + ' dipisah: ' + a + ' + ' + (x.bars - a) + ' bar. Bagian baru "' + nama + '" mulai bar ' + nomorBar(x.start + a, E.song.pre) + '.');
       pilihBaris(k + 1);
     }

@@ -2,6 +2,7 @@
    Penjadwal berjalan di Web Worker timer; semua bunyi dijadwalkan di jam AudioContext. */
 import { buatEq, aturEq, rapikanEq, levelOto, levelAwal } from './mix.js';
 import { buatPenggeser } from './tempo.js';
+import { polaBagian, isiBar, suaraPola, rapikanPola } from './pola.js';
 const LOOK = 0.2, XF = 0.012;
 
 /** Model lagu dari beat map (barT = waktu awal tiap bar, detik). */
@@ -19,7 +20,7 @@ export function makeSong(o) {
 }
 export function setSections(song, list) {
   let acc = 0; const out = [];
-  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; const o = { name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }; if (x.cue && x.cue !== 'auto') o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.oto) o.oto = x.oto; out.push(o); acc += bars; }
+  for (const x of list) { if (acc >= song.total) break; const bars = Math.min(x.bars, song.total - acc); if (bars < 1) continue; const o = { name: x.name, bars, note: x.note || '', start: acc, end: acc + bars }; if (x.cue && x.cue !== 'auto') o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.pola) o.pola = x.pola; if (x.oto) o.oto = x.oto; out.push(o); acc += bars; }
   if (acc < song.total) out.push({ name: out.length ? 'Sisa' : 'Lagu', bars: song.total - acc, note: '', start: acc, end: song.total });
   song.sections = out; song.starts = new Set(out.map(x => x.start));
 }
@@ -58,7 +59,7 @@ export class Engine {
     this.aPa = c.createAnalyser(); this.aEar = c.createAnalyser(); this.aPa.fftSize = this.aEar.fftSize = 256;
     this.aClick = c.createAnalyser(); this.aCue = c.createAnalyser(); this.aClick.fftSize = this.aCue.fftSize = 256;
     this.mode = 'split'; this.swap = false; this.route();
-    this.clicks = this.klikBawaan = this.makeClicks(); this.cueBufs = {};
+    this.clicks = this.klikBawaan = this.makeClicks(); this.pukul = suaraPola(c); this.cueBufs = {};
     this.tracks = []; this.shots = []; this.spans = []; this.log = [];
     this.playing = false; this.cursor = 0; this.loop = null; this.exitReq = false; this.jump = null;
     this.opt = { countIn: 1, acap: 0, cues: true, sub: true, hitung: true, gaya: 'kata' };   // gaya aba-aba: 'kata' | 'katahitung'   // hitung = suara 1-2-3-4 di bar count-in
@@ -193,7 +194,7 @@ export class Engine {
     if (it.kind === 'end') { this.endTime = t; this.nextItem = null; if (this.run) this.fadeRun(this.run, t, 1.5); return; }
     const pra = it.kind === 'pre', nk = pra ? s.beats : s.ketukBar(it.bar), beat = s.barLen(pra ? this.startBar : it.bar) / s.ketukBar(pra ? this.startBar : it.bar) / this.rate, bd = beat * nk, sub = this.opt.sub ? s.sub : 1;
     const klik = it.kind === 'pre' || this.secOf(it.bar).klik !== false;      // click bisa dimatikan per bagian
-    if (klik) for (let i = 0; i < nk; i++) { this.shot(this.clicks[i === 0 ? 'hi' : 'lo'], t + i * beat, this.clickBus); for (let j = 1; j < sub; j++) this.shot(this.clicks.sub, t + (i + j / sub) * beat, this.clickBus); }
+    if (klik) this.bunyiBar(polaBagian(s, this.secOf(pra ? this.startBar : it.bar)), t, beat, { nk, sub, denganIsi: this.opt.sub, hitungan: pra });
     if (it.kind === 'pre') {
       if (this.opt.hitung === false) { /* count-in click saja (aba-aba dimatikan / pilihan Click saja) */ }
       else if (it.speak === 'full') for (let i = 0; i < Math.min(4, s.beats); i++) this.cue('c' + (i + 1), t + i * beat);
@@ -298,9 +299,13 @@ export class Engine {
     const a = Math.max(t - XF / 2, this.ctx.currentTime);
     for (const { src, g } of run.items) { try { g.gain.setValueAtTime(1, a); g.gain.linearRampToValueAtTime(0, a + len); src.stop(a + len + 0.02); } catch (e) { } }
   }
-  shot(buf, t, bus) {
+  /** Click satu bar menurut pola (lihat pola.js); pola kosong = 1-2-3-4 biasa dengan ketukan kecil lagu. */
+  bunyiBar(pola, t, beat, o) { for (const [q, k, v] of isiBar(pola, o)) this.shot(this.clicks[k] || this.pukul[k], t + q * beat, this.clickBus, v); }
+  shot(buf, t, bus, keras = 1) {
     const c = this.ctx; if (!buf) return; if (t < c.currentTime) t = c.currentTime;
-    const s = c.createBufferSource(); s.buffer = buf; s.connect(bus); s.start(t); this.shots.push({ s, t, end: t + buf.duration });
+    const s = c.createBufferSource(); s.buffer = buf;
+    if (keras === 1) s.connect(bus); else { const g = c.createGain(); g.gain.value = keras; s.connect(g); g.connect(bus); }
+    s.start(t); this.shots.push({ s, t, end: t + buf.duration });
   }
   cue(k, t) { this.shot(this.cueBufs[k], t, this.cueBus); }
   /** Aba-aba untuk satu bagian: pilihan manual (cue) atau otomatis dari namanya. */
@@ -310,8 +315,13 @@ export class Engine {
     if (!k || !this.cueBufs || !Object.keys(this.cueBufs).length || this.cueBufs[k] || !/\d$/.test(k)) return k;
     return k.replace(/\d+$/, '');             // nomor tanpa suara (mis. Verse 5) → kata saja
   }
-  /** Dengar satu bar click sekarang (pratinjau). */
-  cobaKlik() { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.45; for (let i = 0; i < 4; i++) { this.shot(this.clicks[i ? 'lo' : 'hi'], t + i * b, this.clickBus); if (this.opt.sub) this.shot(this.clicks.sub, t + (i + 0.5) * b, this.clickBus); } }
+  /** Dengar click sekarang (pratinjau). Tanpa pola: satu bar polos; dengan pola: dua bar di tempo lagu. */
+  cobaKlik(pola, bpm) {
+    try { this.ctx.resume(); } catch (e) { }
+    for (const x of this.contoh || []) { try { x.stop(); } catch (e) { } } const mulai = this.shots.length, P = rapikanPola(pola), t = this.ctx.currentTime + 0.05, b = bpm ? 60 / bpm / (this.rate || 1) : 0.45;
+    for (let k = 0; k < (pola != null ? 2 : 1); k++) this.bunyiBar(P, t + k * 4 * b, b, { nk: 4, sub: pola != null ? (this.song && this.song.sub) || 1 : 2, denganIsi: this.opt.sub });
+    this.contoh = this.shots.slice(mulai).map(x => x.s);
+  }
   /** Dengar satu aba-aba sekarang (pratinjau di editor). */
   coba(k) { try { this.ctx.resume(); } catch (e) { } const t = this.ctx.currentTime + 0.05, b = 0.42; if (k === 'hitung') { for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + i * b); } else if (k) { this.cue(k, t); if (this.opt.gaya === 'katahitung') { const m = Math.max(2, Math.ceil(((this.cueBufs[k] || {}).duration || 0) / b)); for (let i = 0; i < 4; i++) this.cue('c' + (i + 1), t + (m + i) * b); } } }
   stop() {

@@ -8,6 +8,7 @@ import { esc, bus, $, $$ } from '../core/util.js';
 import { ic } from '../core/ikon.js';
 import { toast } from '../core/ui.js';
 import { paketKini } from '../core/suara.js';
+import { POLA, polaCocok } from '../core/pola.js';
 
 const NAMA_ABA = Object.fromEntries(PILIHAN_ABA);
 
@@ -31,19 +32,21 @@ export const LangkahAba = {
           <p class="mut kecil" style="margin:0">Click & aba-aba keluar di ${Setelan.mode === 'split' ? 'telinga ' + (Setelan.swap ? 'kanan' : 'kiri') + ' (mode Split)' : 'kedua telinga (mode Stereo)'}. Ubah di <a href="#/pengaturan">Pengaturan → Output</a>.</p></div></section>
       <section class="panel"><div class="panel-kepala"><h3>Per bagian · lagu ini</h3>
           ${bisa ? `<div class="aksi"><button class="btn kecil" data-semua="auto">Aba-aba otomatis semua</button><button class="btn kecil" data-semua="none">Tanpa aba-aba</button><button class="btn kecil" data-semua="klik">Click nyala semua</button></div>` : ''}</div>
-        <p class="mut kecil">Dengan <b>Nama + hitungan penuh</b>, nama bagian disebut satu bar lebih awal, lalu 1-2-3-4 dihitung penuh tepat sebelum bagian dimulai. Nomor di nama bagian ikut diucapkan (Verse 1–4, Pre-Chorus 1–3, Chorus 1–4, Bridge 2, Instrumental 2). <b>Hitungan 1-2-3-4</b> menghitung di bar itu. Matikan click di bagian yang tidak butuh (mis. intro bebas tempo).</p>
-        <div class="tabel-gulir"><table class="tabel tabel-aba"><thead><tr><th>Bagian</th><th>Aba-aba sebelum bagian</th><th style="width:60px">Coba</th><th style="width:90px">Click</th></tr></thead><tbody data-rows></tbody></table></div></section></div>`;
+        <p class="mut kecil">Dengan <b>Nama + hitungan penuh</b>, nama bagian disebut satu bar lebih awal, lalu 1-2-3-4 dihitung penuh tepat sebelum bagian dimulai. Nomor di nama bagian ikut diucapkan (Verse 1–4, Pre-Chorus 1–3, Chorus 1–4, Bridge 2, Instrumental 2). <b>Hitungan 1-2-3-4</b> menghitung di bar itu. Matikan click di bagian yang tidak butuh (mis. intro bebas tempo). <b>Pola click</b> lagu dipilih di langkah 1; di sini bisa dibuat beda untuk satu bagian.</p>
+        <div class="tabel-gulir"><table class="tabel tabel-aba"><thead><tr><th>Bagian</th><th>Aba-aba sebelum bagian</th><th style="width:60px">Coba</th><th style="width:90px">Click</th>${polaCocok(E.song.beats) ? '<th>Pola click</th>' : ''}</tr></thead><tbody data-rows></tbody></table></div></section></div>`;
     function gambar() {
       $('[data-rows]', isi).innerHTML = E.song.sections.map((x, k) => { const auto = E.cueFor({ name: x.name }), v = x.cue || 'auto'; return `<tr><td><span class="titik-bag" style="--c:${warnaBagian(x.name)}"></span><b>${esc(x.name)}</b> <small class="mut">bar ${nomorBar(x.start, E.song.pre)} · ${x.bars} bar</small></td>
         <td><select class="in" data-cue="${k}" ${bisa ? '' : 'disabled'} aria-label="Aba-aba sebelum ${esc(x.name)}">${PILIHAN_ABA.filter(([kk]) => (kk !== 'solo' && kk !== 'break') || kk === v || E.cueBufs[kk]).map(([kk, t]) => `<option value="${kk}" ${kk === v ? 'selected' : ''}>${kk === 'auto' ? 'Otomatis' + (auto ? ': ' + NAMA_ABA[auto] : ' (tidak ada untuk nama ini)') : esc(t)}</option>`).join('')}</select></td>
         <td><button class="btn hantu kotak" data-coba="${k}" aria-label="Dengar aba-aba ${esc(x.name)}">${ic('volume-2', 'sm')}</button></td>
-        <td><button class="btn kecil tg-btn" data-klik="${k}" aria-pressed="${x.klik !== false}" ${bisa ? '' : 'disabled'}>${x.klik !== false ? 'Nyala' : 'Mati'}</button></td></tr>`; }).join('');
+        <td><button class="btn kecil tg-btn" data-klik="${k}" aria-pressed="${x.klik !== false}" ${bisa ? '' : 'disabled'}>${x.klik !== false ? 'Nyala' : 'Mati'}</button></td>
+        ${polaCocok(E.song.beats) ? `<td><select class="in" data-pola="${k}" ${bisa && x.klik !== false ? '' : 'disabled'} aria-label="Pola click ${esc(x.name)}"><option value="">Ikut lagu${E.song.pola ? '' : ' (biasa)'}</option><option value="biasa" ${x.pola === 'biasa' ? 'selected' : ''}>Biasa (1-2-3-4)</option>${Object.keys(POLA).map(p => `<option value="${p}" ${x.pola === p ? 'selected' : ''}>${esc(POLA[p].nama)}</option>`).join('')}</select></td>` : ''}</tr>`; }).join('');
     }
     async function simpan(L, pesan) { setSections(E.song, L); await DB.simpan('songs', { id, sections: E.song.sections.map(bersihBagian) }); S.catatSig(); bus.emit('peta', id); gambar(); if (pesan) toast(pesan, 'ok'); }
     S.saatData = () => 'tahan';
     isi.addEventListener('change', e => {
       const t = e.target;
       if (t.dataset.cue != null) { const L = E.song.sections.map(bersihBagian), k = +t.dataset.cue; if (t.value === 'auto') delete L[k].cue; else L[k].cue = t.value; simpan(L); const kk = E.cueFor(E.song.sections[k] && Object.assign({}, L[k])); if (kk) E.coba(kk); return; }
+      if (t.dataset.pola != null) { const L = E.song.sections.map(bersihBagian), k = +t.dataset.pola; if (t.value) L[k].pola = t.value; else delete L[k].pola; simpan(L); if (!E.playing) E.cobaKlik(t.value === 'biasa' ? '' : t.value || E.song.pola, +E.song.bpm); return; }
       if (t.matches('[data-bahasa]')) { simpanSetelan(t.value === 'paket' ? { suaraAba: 'paket' } : { suaraAba: 'bawaan', bahasa: t.value }); Pemain.muatAba().then(() => { E.coba('chorus'); gambar(); }); return; }
       if (t.matches('[data-klikset]')) { simpanSetelan({ suaraKlik: t.value }); Pemain.muatAba().then(() => E.cobaKlik()); return; }
       if (t.matches('[data-ci]')) { simpanSetelan({ countIn: +t.value }); Pemain.terapkanSetelan(); return; }

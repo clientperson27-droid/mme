@@ -1,4 +1,5 @@
 /* Pemain: satu AudioContext + Engine untuk seluruh aplikasi, memuat lagu dari data lokal. */
+import { rapikanPola } from './pola.js';
 import { Engine, makeSong, setSections, decode, keMono } from './engine.js';
 import { DB } from './db.js';
 import { Berkas } from './berkas.js';
@@ -198,7 +199,7 @@ export function modelLagu(row, tracks) {
   if (!bm.barT) { const bd = 60 / (+row.bpm || 90) * beats; bars = secs ? secs.reduce((a, x) => a + (+x.bars || 0), 0) : Math.max(8, Math.ceil((+row.duration || 180) / bd)); }
   // peta hasil analisis versi lama: ketukannya 31 ms terlalu awal (kecuali sudah digeser sendiri oleh pengguna)
   const barT = bm.barT && bm.mode !== 'tetap' && !bm.v && row.analysis && !(row.analysis.v >= 2) && !(bm.grid && bm.grid.shift) ? bm.barT.map(t => +(t + 0.0307).toFixed(4)) : bm.barT;
-  return makeSong({ id: row.id, name: row.title, bpm: +row.bpm || 90, beats, ketuk: rapikanKetuk(bm.ketuk, beats), sub: bm.sub || 1, barT, bars, offset: 0, pre: bm.barT ? (bm.pre || 0) : 0, sections: secs || [{ name: 'Lagu', bars: bars || 999 }], tracks });
+  return makeSong({ id: row.id, name: row.title, bpm: +row.bpm || 90, beats, ketuk: rapikanKetuk(bm.ketuk, beats), sub: bm.sub || 1, pola: rapikanPola(bm.pola), barT, bars, offset: 0, pre: bm.barT ? (bm.pre || 0) : 0, sections: secs || [{ name: 'Lagu', bars: bars || 999 }], tracks });
 }
 
 /* ---------- Shortcut keyboard & foot pedal (B8) ---------- */
