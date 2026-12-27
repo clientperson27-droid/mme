@@ -1,5 +1,5 @@
 /* Halaman lagu — mode Edit bertahap (seperti sequencer panggung):
-   1 Lagu & Track · 2 Chord & Lirik · 3 Penanda Bagian · 4 Klik & Aba-aba, dengan bilah transport di bawah. */
+   1 Lagu & Track · 2 Chord & Lirik · 3 Penanda Bagian · 4 Klik & Aba-aba · 5 Aransemen, dengan bilah transport di bawah. */
 import { Sesi } from '../core/sesi.js';
 import { DB } from '../core/db.js';
 import { Berkas } from '../core/berkas.js';
@@ -17,12 +17,14 @@ import { LangkahTrack } from './langkah-track.js';
 import { LangkahChart } from './langkah-chart.js';
 import { LangkahPenanda } from './langkah-penanda.js';
 import { LangkahAba } from './langkah-aba.js';
+import { LangkahAransemen } from './langkah-aransemen.js';
 
 const LANGKAH = [
   ['track', 'Lagu & Track', 'Audio, tempo, ketukan 1', LangkahTrack],
   ['chart', 'Chord & Lirik', 'Bagian, chord, lirik', LangkahChart],
   ['penanda', 'Penanda Bagian', 'Di mana tiap bagian mulai', LangkahPenanda],
-  ['aba', 'Klik & Aba-aba', 'Click dan aba-aba per bagian', LangkahAba]
+  ['aba', 'Klik & Aba-aba', 'Click dan aba-aba per bagian', LangkahAba],
+  ['aransemen', 'Aransemen', 'Iringan, susunan, rekam', LangkahAransemen]
 ];
 const LAMA = { arrange: 'track', mixer: 'track', info: 'track', chart: 'chart' };
 const PUNCAK = new Map();      // id lagu → { sig, data, dur }

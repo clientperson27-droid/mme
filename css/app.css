@@ -379,6 +379,13 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .pola-bar{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;padding:8px 10px 4px;border:1px solid var(--line-soft);border-radius:var(--r-sm);background:var(--stage)}
 .pola-bar span{display:grid;grid-template-rows:40px 18px;justify-items:center;align-items:end}.pola-bar b{font:600 13px/18px var(--f-h);color:var(--dim)}.pola-bar .kt b{color:var(--ink);font-size:15px}
 .pola-bar i{width:min(14px,80%);border-radius:3px 3px 0 0;background:var(--line)}.pola-bar .b-hi{background:var(--focus)}.pola-bar .b-lo{background:var(--mut)}.pola-bar .b-drop{background:var(--loop)}.pola-bar .b-isi,.pola-bar .b-sub{background:var(--warn)}
+.ar-pilih{display:flex;flex-wrap:wrap;gap:8px}.ar-pilih label{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--line-soft);border-radius:var(--r-sm);cursor:pointer}.ar-pilih label:has(input:checked){border-color:var(--play);background:var(--play-tint)}
+.ar-daftar{display:grid;gap:6px;margin:0;padding:0;list-style:none}.ar-daftar li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px 6px 12px;border:1px solid var(--line-soft);border-left:4px solid var(--w,var(--line));border-radius:var(--r-sm);background:var(--stage)}
+.ar-daftar .nm{min-width:0}.ar-daftar .nm b{font:700 16px/1.2 var(--f-h)}.ar-daftar .nm small{color:var(--mut);margin-left:6px}.ar-daftar .ak{display:flex;gap:4px;align-items:center}.ar-daftar .ak .in{width:116px;min-height:44px}
+@media (max-width:620px){.ar-daftar li{grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 10px 8px 12px}.ar-daftar .ak{justify-content:space-between}}
+.ar-maju{display:grid;gap:6px;margin-top:10px}.ar-maju .rel{height:8px;border-radius:4px;background:var(--raised);overflow:hidden}.ar-maju .rel i{display:block;height:100%;width:0;background:var(--play);transition:width .2s}
+.ar-meter{height:12px;border-radius:6px;background:var(--raised);overflow:hidden}.ar-meter i{display:block;height:100%;width:0;background:var(--play)}.ar-meter i.merah{background:var(--loop)}
+.ar-var{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
 .sub-panel{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
 .kecil-info{font-size:14px;margin-bottom:12px}
 .kecil-info code,.info code{font-family:var(--f-m);font-size:13px;background:rgba(0,0,0,.25);padding:1px 5px;border-radius:4px}
@@ -392,7 +399,7 @@ body .ais-lapis .ais-modal{background:var(--panel);color:var(--ink)}
 .seg.mode button,.seg.mode a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:4px;font:600 14px/1 var(--f-h);color:var(--mut);text-decoration:none;background:none;border:0;cursor:pointer}
 .seg.mode [aria-pressed=true]{background:var(--play);color:var(--play-ink)}
 .seg.mode a:hover{color:var(--ink);background:var(--raised)}
-.stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:6px}
 .stepper button{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px;border-radius:var(--r);border:1px solid var(--line-soft);background:var(--panel);color:var(--mut);text-align:left;cursor:pointer;font:inherit}
 .stepper button:hover{border-color:var(--line);color:var(--ink)}
 .stepper .no{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--raised);font:700 14px/1 var(--f-h);color:var(--ink)}

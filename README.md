@@ -1,8 +1,8 @@
-# Moelyana Music Editing (v1.2.3)
+# Moelyana Music Editing (v1.3.0)
 
 Aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, impor & analisis beat map, multitrack + mixer, click & aba-aba ke in-ear (output split), loop/vamp tepat di bar, chord & lirik yang ikut lagu (chord light), setlist per acara, Mode Panggung, sinkron tampilan antarperangkat, Siapkan offline, dan Pisahkan instrumen (AI) langsung di browser.
 
-Halaman lagu punya 4 langkah edit: **Lagu & Track** (tempo, ketukan 1, pola click per genre, click sebelum ketukan 1), **Chord & Lirik** (tempel & rapikan, cari di Google, deteksi chord dari audio, dan **Samakan dengan AI** yang menyusun bagian lagu dan chord per bar dari teks tempelan + audio), **Penanda Bagian** (tombol M, seret di garis waktu) dan **Klik & Aba-aba** per bagian.
+Halaman lagu punya 5 langkah edit: **Lagu & Track** (tempo, ketukan 1, pola click per genre, click sebelum ketukan 1), **Chord & Lirik** (tempel & rapikan, cari di Google, deteksi chord dari audio, dan **Samakan dengan AI** yang menyusun bagian lagu dan chord per bar dari teks tempelan + audio), **Penanda Bagian** (tombol M, seret di garis waktu) **Klik & Aba-aba** per bagian, dan **Aransemen** (iringan otomatis dari chord, susun ulang bagian jadi lagu baru, rekam track, unduh WAV/MIDI).
 
 ## Isi folder ini (= isi repository GitHub)
 
@@ -16,13 +16,13 @@ css/app.css           tampilan Studio Rack Dark
 js/config.js          ← ISI 3 nilai publik: SUPABASE_URL, SUPABASE_ANON_KEY, GAS_URL
 js/app.js             titik masuk
 js/core/              mesin audio, data lokal (IndexedDB/OPFS), sinkron, live, router, UI
-js/pages/             halaman: beranda, lagu (studio 4 langkah), impor, acara, panggung, ikut, tim, pengaturan
+js/pages/             halaman: beranda, lagu (studio 5 langkah), impor, acara, panggung, ikut, tim, pengaturan
 js/stem/              pemisah instrumen: worker HT-Demucs (onnxruntime-web, WebGPU/CPU), Ogg Opus
 js/ana.js, chart.js   analisis tempo/beat map & parser chart
 js/chord-worker.js    deteksi chord dari audio (perkiraan, per bar)
 js/ai-setup.js        modul Penyedia AI (Admin)
 js/vendor/supabase.js supabase-js 2.120 (lokal, tanpa CDN)
-fonts/ img/ audio/    Barlow, ikon, aba-aba suara (Inggris & Indonesia)
+fonts/ img/ audio/    Barlow, ikon, aba-aba suara (Inggris & Indonesia), audio/instrumen/ = suara instrumen virtual (FluidR3, MIT)
 PANDUAN-INSTALASI.md  panduan lengkap untuk orang awam
 ```
 

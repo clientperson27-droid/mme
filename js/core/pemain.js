@@ -165,7 +165,7 @@ export const Pemain = {
     const b = p.f < 0.5 ? p.bar : p.bar + 1;
     if (b <= 0 || b >= s.total || s.starts.has(b)) { bus.emit('pesan', 'Sudah ada batas section di bar ini.'); return; }
     let n = 1; for (const x of s.sections) if (/^Bagian baru/.test(x.name)) n++;
-    const salin = x => { const o = { name: x.name, bars: x.bars, note: x.note || '' }; if (x.cue) o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.oto) o.oto = x.oto; return o; };
+    const salin = x => { const o = { name: x.name, bars: x.bars, note: x.note || '' }; if (x.cue) o.cue = x.cue; if (x.klik === false) o.klik = false; if (x.pola) o.pola = x.pola; if (x.oto) o.oto = x.oto; return o; };
     const list = []; for (const x of s.sections) { if (b > x.start && b < x.end) { list.push(Object.assign(salin(x), { bars: b - x.start })); list.push(Object.assign({ name: 'Bagian baru ' + n, bars: x.end - b, note: '' }, x.oto ? { oto: x.oto } : {})); } else list.push(salin(x)); }
     setSections(s, list);
     await DB.simpan('songs', { id: this.laguId, sections: list });

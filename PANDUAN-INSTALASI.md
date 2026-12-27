@@ -1,4 +1,4 @@
-# Panduan Instalasi Moelyana Music Editing · v1.2.3
+# Panduan Instalasi Moelyana Music Editing · v1.3.0
 
 Moelyana Music Editing (dulu MME) adalah aplikasi web (PWA) untuk band live, tim worship, dan latihan musik: bank lagu, setlist per acara, click dan aba-aba ke in-ear, backing track multitrack, chord & lirik yang ikut lagu, dan Mode panggung yang tetap jalan tanpa internet.
 
@@ -205,6 +205,24 @@ Hak akses dijaga di server (RLS + pemeriksaan peran di Apps Script), bukan hanya
 - Pemusik membuka **Acara → Ikuti chart**: chart pindah mengikuti operator (butuh internet). Tanpa internet, pilih lagu manual.
 
 ---
+
+## Pembaruan ke v1.3.0 (langkah Aransemen: iringan otomatis, susun ulang bagian, rekam, unduh)
+
+Hanya frontend yang berubah. Apps Script dan Supabase **tidak** perlu disentuh. Paket ini sudah berisi v1.2.3, jadi v1.2.3 boleh dilewati.
+
+1. Salin **isi** folder `mme-update-v1.3.0` ke folder proyek (pilih **Ganti/Replace**). `js/config.js` Anda tidak tersentuh.
+2. Dari folder proyek: `git add .` → `git commit -m "v1.3.0"` → `git push`.
+3. Buka aplikasi lalu **Ctrl+Shift+R**. **Pengaturan → Diagnostik** harus menulis **1.3.0 · server 1.1.1**.
+
+Yang baru, semuanya di langkah kelima **Aransemen** pada halaman lagu:
+
+- **Iringan otomatis**: aplikasi memainkan chord dari langkah **Chord & Lirik** dengan instrumen virtual. Pilih gaya (**Pop punk, Rock, Pop rock, Reggae, Akustik, Mars/drumband**), centang instrumen, dengarkan **contoh 8 bar**, lalu **Buat iringan**. Hasilnya masuk sebagai track biasa, bisa diatur volumenya. Gitar melodi mengisi sela-sela track Vokal bila lagunya punya track Vokal.
+- **Iringan per bagian**: misalnya Intro **Mulai dari hening**, Interlude **Solo gitar**, Chorus **Penuh**.
+- **Susun ulang bagian**: pindahkan, gandakan, buang, atau naikkan nada tiap bagian. Hasilnya **lagu baru**; lagu asli tidak berubah.
+- **Rekam track**: rekam vokal atau alat musik sambil lagu jalan. Pakai headphone. Browser akan meminta izin mikrofon.
+- **Unduh**: gabungan semua track jadi **WAV**, dan iringan jadi **MIDI** untuk Logic, FL Studio, atau Cubase.
+
+Catatan: membuat iringan butuh internet saat pertama kali (mengunduh suara instrumen ±4 MB) dan memakan beberapa menit untuk satu lagu. Jangan tutup halaman selama prosesnya berjalan. Deteksi chord tetap perlu diperiksa dulu, karena iringan mengikuti chord yang tertulis.
 
 ## Pembaruan ke v1.2.3 (pola click per genre: reggae, pop/rock, ballad 1/16, jazz swing)
 
